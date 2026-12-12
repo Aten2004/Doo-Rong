@@ -68,7 +68,10 @@ export default function AdminDashboard({ initialAuthed }: Props) {
         setData(null);
         return;
       }
-      if (!res.ok) throw new Error("โหลดข้อมูลไม่สำเร็จ");
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errJson.error ?? "โหลดข้อมูลไม่สำเร็จ");
+      }
       const json = (await res.json()) as AdminOverview;
       setData(json);
     } catch (err) {
