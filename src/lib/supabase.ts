@@ -22,19 +22,35 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
-function buildFetchWithTimeout(revalidate: number | false): typeof fetch {
+export function isOpaqueSupabaseKey(key: string): boolean {
+  return key.startsWith("sb_secret_") || key.startsWith("sb_publishable_");
+}
+
+export function buildSupabaseFetch(
+  apiKey: string,
+  opts: { timeoutMs?: number; revalidate: number | false },
+): typeof fetch {
+  const timeoutMs = opts.timeoutMs ?? SUPABASE_TIMEOUT_MS;
   return (input, init) => {
-    const timeoutSignal = AbortSignal.timeout(SUPABASE_TIMEOUT_MS);
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
     const signal = init?.signal
       ? AbortSignal.any([init.signal, timeoutSignal])
       : timeoutSignal;
 
+    const headers = new Headers(init?.headers);
+    // New Supabase opaque keys (sb_secret_* / sb_publishable_*) are not JWTs;
+    // omit Authorization: Bearer <key> so PostgREST doesn't reject it as an invalid JWT.
+    if (isOpaqueSupabaseKey(apiKey) && headers.get("authorization") === `Bearer ${apiKey}`) {
+      headers.delete("authorization");
+    }
+
     return fetch(input, {
       ...init,
+      headers,
       signal,
-      ...(revalidate === false
+      ...(opts.revalidate === false
         ? { cache: "no-store" as const }
-        : { next: { revalidate, tags: ["cinema-layouts"] } }),
+        : { next: { revalidate: opts.revalidate, tags: ["cinema-layouts"] } }),
     });
   };
 }
@@ -52,8 +68,8 @@ function getCachedClient(revalidate: number | false = LAYOUT_REVALIDATE_SECONDS)
     url,
     anonKey,
     {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: buildFetchWithTimeout(revalidate) },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: buildSupabaseFetch(anonKey, { timeoutMs: SUPABASE_TIMEOUT_MS, revalidate }) },
     },
   );
 }

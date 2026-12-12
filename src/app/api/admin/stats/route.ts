@@ -15,17 +15,19 @@ function formatAdminError(err: unknown): string {
         ? record.message
         : "";
   const message = rawMessage.replace(/\s+/g, " ").trim();
+  const detail = [code, message].filter(Boolean).join(": ").slice(0, 160);
+  const suffix = detail ? ` (${detail})` : "";
 
   if (
     code === "42P01" ||
     code === "PGRST205" ||
     /does not exist|schema cache|Could not find the table/i.test(message)
   ) {
-    return "ยังไม่ได้สร้างตาราง feedback_messages / page_visits ใน Supabase — กรุณารันคำสั่ง SQL สร้างตารางใน Supabase SQL Editor";
+    return `ยังไม่ได้สร้างตาราง feedback_messages / page_visits ใน Supabase — กรุณารันคำสั่ง SQL สร้างตารางใน Supabase SQL Editor${suffix}`;
   }
 
   if (/Invalid API key|JWT|permission denied|\b401\b|\b403\b/i.test(message)) {
-    return "SUPABASE_SERVICE_ROLE_KEY ไม่ถูกต้องหรือไม่มีสิทธิ์เข้าถึง — กรุณาตรวจสอบ Environment Variables บน Vercel";
+    return `SUPABASE_SERVICE_ROLE_KEY ไม่ถูกต้องหรือไม่มีสิทธิ์เข้าถึง — กรุณาตรวจสอบ Environment Variables บน Vercel${suffix}`;
   }
 
   if (
@@ -34,10 +36,9 @@ function formatAdminError(err: unknown): string {
       err.name === "AbortError" ||
       /fetch failed/i.test(message))
   ) {
-    return "เชื่อมต่อ Supabase ไม่สำเร็จหรือหมดเวลา — กรุณาตรวจสอบ NEXT_PUBLIC_SUPABASE_URL และสถานะโปรเจกต์ Supabase";
+    return `เชื่อมต่อ Supabase ไม่สำเร็จหรือหมดเวลา — กรุณาตรวจสอบ NEXT_PUBLIC_SUPABASE_URL และสถานะโปรเจกต์ Supabase${suffix}`;
   }
 
-  const detail = [code, message].filter(Boolean).join(": ").slice(0, 160);
   return detail ? `โหลดข้อมูลไม่สำเร็จ (${detail})` : "โหลดข้อมูลไม่สำเร็จ";
 }
 

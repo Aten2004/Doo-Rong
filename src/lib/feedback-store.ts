@@ -12,7 +12,7 @@ import type {
   VisitRecord,
 } from "@/types/feedback";
 import { getAdminPasswordConfig } from "@/lib/admin-auth";
-import { isSupabaseConfigured } from "@/lib/supabase";
+import { buildSupabaseFetch, isSupabaseConfigured } from "@/lib/supabase";
 
 const LOCAL_STORE_PATH = path.join(process.cwd(), ".data", "local-store.json");
 const MAX_LOCAL_VISITS = 5000;
@@ -28,10 +28,9 @@ function getAnonWriteClient(): SupabaseClient | null {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !anonKey) return null;
   return createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: {
-      fetch: (input, init) =>
-        fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(5000) }),
+      fetch: buildSupabaseFetch(anonKey, { timeoutMs: 5000, revalidate: false }),
     },
   });
 }
@@ -41,10 +40,9 @@ function getServiceRoleClient(): SupabaseClient | null {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceKey) return null;
   return createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: {
-      fetch: (input, init) =>
-        fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(6000) }),
+      fetch: buildSupabaseFetch(serviceKey, { timeoutMs: 6000, revalidate: false }),
     },
   });
 }
