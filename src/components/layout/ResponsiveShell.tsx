@@ -26,6 +26,7 @@ import SeatMap2D from "@/components/seat-map/SeatMap2D";
 import SimulatorControls from "@/components/hud/SimulatorControls";
 import TelemetryPanel from "@/components/hud/TelemetryPanel";
 import FeedbackModal from "@/components/feedback/FeedbackModal";
+import PwaInstallBanner from "@/components/pwa/PwaInstallBanner";
 import {
   IconArrowDown,
   IconArrowLeft,
@@ -564,6 +565,7 @@ export default function ResponsiveShell({ catalog }: Props) {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-obsidian text-zinc-100">
+      <PwaInstallBanner installPrompt={installPrompt} onInstall={handleInstallPwa} />
       {/* ── Top App Bar + 9-Theater Scrollable Strip ───────────────────────── */}
       <header className="flex shrink-0 flex-col border-b border-metal bg-charcoal/95">
         <div className="flex items-center justify-between gap-2 px-3 py-2 lg:px-5">
