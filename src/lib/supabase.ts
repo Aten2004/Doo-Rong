@@ -165,7 +165,7 @@ const loadCachedCatalogFromSupabase = unstable_cache(
     if (!client) throw new Error("Supabase not configured");
     return loadFromSupabase(client);
   },
-  ["cinema-catalog-v2"],
+  ["cinema-catalog-v3"],
   { revalidate: LAYOUT_REVALIDATE_SECONDS, tags: ["cinema-layouts"] },
 );
 

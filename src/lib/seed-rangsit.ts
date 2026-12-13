@@ -274,8 +274,8 @@ const theater15: Auditorium = {
     rows: [
       ...rows("NMLKJI", "normal", [20]),
       { label: "H", zone: "normal", blocks: [20], gapBeforeM: 1.4 },
-      ...rows("GFEDC", "normal", [20]),
-      ...rows("BA", "honeymoon", [20]),
+      ...rows("GFED", "normal", [20]),
+      ...rows("CBA", "honeymoon", [20]),
     ],
   },
 };
@@ -391,7 +391,7 @@ const theaterGls: Auditorium = {
       { label: "G", zone: "normal", blocks: [13, 13], gapBeforeM: 1.45 },
       ...rows("FED", "normal", [13, 13]),
       ...rows("CB", "honeymoon", [13, 13]),
-      { label: "A", zone: "opera", blocks: [30], seatWidthM: 0.58, pitchM: 1.2 },
+      { label: "A", zone: "honeymoon", blocks: [30], seatWidthM: 0.58, pitchM: 1.2 },
       {
         label: "VP",
         zone: "opera",
