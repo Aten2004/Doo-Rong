@@ -188,6 +188,7 @@ export default function CinemaCanvas({
           targetEye={eye}
           screenCenter={room.screenCenter}
           fovDeg={settings.fovDeg}
+          isLying={selectedSeat.zone === "double_sofa"}
           headTargetRef={headTargetRef}
         />
 
@@ -259,14 +260,16 @@ function CameraRig({
   targetEye,
   screenCenter,
   fovDeg,
+  isLying,
   headTargetRef,
 }: {
   targetEye: Vec3;
   screenCenter: Vec3;
   fovDeg: number;
+  isLying: boolean;
   headTargetRef: MutableRefObject<{ yaw: number; pitch: number }>;
 }) {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const initialized = useRef(false);
   const baseAngles = useRef({ yaw: 0, pitch: 0 });
   const headCurrent = useRef({ yaw: 0, pitch: 0 });
@@ -276,19 +279,28 @@ function CameraRig({
     const dy = screenCenter[1] - targetEye[1];
     const dz = screenCenter[2] - targetEye[2];
     const horiz = Math.hypot(dx, dz);
+    // Natural human gaze faces mostly forward near center seats and turns gently on wings,
+    // avoiding exaggerated keystone perspective tilt when sitting just off-center.
+    const rawYaw = Math.atan2(-dx, -dz);
+    const yawFactor = Math.min(0.88, 0.35 + Math.abs(rawYaw) * 1.1);
+    const rawPitch = Math.atan2(dy, horiz);
     return {
-      yaw: Math.atan2(-dx, -dz),
-      pitch: Math.atan2(dy, horiz),
+      yaw: rawYaw * yawFactor,
+      pitch: rawPitch * (isLying ? 0.88 : 0.72),
     };
-  }, [targetEye, screenCenter]);
+  }, [targetEye, screenCenter, isLying]);
 
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
-    if (cam.isPerspectiveCamera && cam.fov !== fovDeg) {
-      cam.fov = fovDeg;
+    const aspect = size.height > 0 ? size.width / size.height : 1.6;
+    // Keep natural 52° vertical FOV on landscape; widen smoothly on portrait mobile so screen edges stay visible.
+    const effectiveFov =
+      aspect < 1 ? clamp(fovDeg / Math.max(0.68, aspect), fovDeg, 74) : fovDeg;
+    if (cam.isPerspectiveCamera && Math.abs(cam.fov - effectiveFov) > 0.05) {
+      cam.fov = effectiveFov;
       cam.updateProjectionMatrix();
     }
-  }, [camera, fovDeg]);
+  }, [camera, fovDeg, size.width, size.height]);
 
   useFrame((_, dt) => {
     if (!initialized.current) {

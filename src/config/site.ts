@@ -7,6 +7,12 @@ export const SITE = {
   nameTh: "ดูโรง",
   tagline: "ลองนั่งก่อนจอง — จำลองมุมมองจากที่นั่งจริงแบบ 3D",
   taglineEn: "Preview your real cinema seat view in 3D before you book.",
+  // SemVer (Major.Minor.Patch):
+  //   - Major: เปิดตัวเวอร์ชันใหญ่ / เปลี่ยนระบบหลัก
+  //   - Minor: เพิ่มฟีเจอร์ใหม่ (เช่น PWA, แชร์ลิงก์, เพิ่มสาขา)
+  //   - Patch: แก้บั๊ก / ปรับละเอียด
+  version: "v0.2.1",
+  revisionNote: "อัปเดต 14/12/2569 (#1)",
 } as const;
 
 export const FEATURES = {

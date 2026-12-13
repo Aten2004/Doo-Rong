@@ -54,6 +54,8 @@ export interface RowLayout {
   pitchM?: number;
   /** Extra horizontal cross-aisle walkway directly in front of this row (m). */
   gapBeforeM?: number;
+  /** Extra platform elevation (m) above standard riser step (e.g. elevated VIP rows). */
+  extraRiseM?: number;
   /** Per-row horizontal gap between seat blocks (m). Does not alter vertical aisles. */
   blockGapM?: number;
   /** Horizontal row alignment relative to the widest row (default "center"). */

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { SITE } from "@/config/site";
 import type { AdminOverview, FeedbackCategory, FeedbackStatus } from "@/types/feedback";
 import {
   IconAlertTriangle,
@@ -197,6 +198,12 @@ export default function AdminDashboard({ initialAuthed }: Props) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="text-base font-bold text-gold">ดูโรง · Admin</h1>
+            <span
+              title={`เวอร์ชัน ${SITE.version} · ${SITE.revisionNote}`}
+              className="tabular rounded-full border border-metal bg-obsidian px-2 py-0.5 font-mono text-[10px] text-zinc-400"
+            >
+              {SITE.version}
+            </span>
             {data && (
               <span className="rounded-full border border-metal bg-obsidian px-2.5 py-0.5 text-[11px] text-zinc-300">
                 {data.storageMode === "supabase" ? "Supabase Live" : "Local Dev Store"}

@@ -111,7 +111,7 @@ const DEFAULT_SETTINGS: SimulatorSettings = {
   aspect: "2.39",
   screenMode: "movie",
   showSpeakers: false,
-  fovDeg: 68,
+  fovDeg: 52,
 };
 
 const theaterGeometryCache = new WeakMap<
@@ -570,8 +570,16 @@ export default function ResponsiveShell({ catalog }: Props) {
       <header className="flex shrink-0 flex-col border-b border-metal bg-charcoal/95">
         <div className="flex items-center justify-between gap-2 px-3 py-2 lg:px-5">
           <div className="min-w-0">
-            <div className="text-base font-bold tracking-wide text-gold">
-              {SITE.nameTh}
+            <div className="flex items-center gap-2">
+              <span className="text-base font-bold tracking-wide text-gold">
+                {SITE.nameTh}
+              </span>
+              <span
+                title={`เวอร์ชัน ${SITE.version} · ${SITE.revisionNote}`}
+                className="tabular rounded-full border border-metal bg-obsidian/80 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-400"
+              >
+                {SITE.version}
+              </span>
             </div>
             <div className="truncate text-[11px] text-zinc-400">
               {catalog.chain.displayName} ·{" "}

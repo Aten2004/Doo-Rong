@@ -29,11 +29,24 @@ export const MAX_OFF_AXIS_DEG = 22;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** Seated eye height above the floor for a given standing height (cm). */
-export function seatedEyeHeightM(statureCm: number, reclined = false): number {
+/** Seated/reclined eye height above the floor for a given standing height (cm). */
+export function seatedEyeHeightM(
+  statureCm: number,
+  mode: "normal" | "opera" | "double_sofa" | boolean = false,
+): number {
   const s = statureCm / 100;
-  // sitting height ≈ 52% of stature; eyes ≈ 11 cm below top of head
-  return SEAT_CUSHION_HEIGHT_M + 0.52 * s - 0.11 - (reclined ? 0.06 : 0);
+  const resolved =
+    typeof mode === "boolean" ? (mode ? "opera" : "normal") : mode;
+  if (resolved === "double_sofa") {
+    // Lying back propped on a pillow on a cinema daybed
+    return 0.36 + 0.28 * s;
+  }
+  if (resolved === "opera") {
+    // Elevated plush VIP cushion with gentle recline (~3 cm lower than upright)
+    return SEAT_CUSHION_HEIGHT_M + 0.52 * s - 0.14;
+  }
+  // Standard sitting height ≈ 52% of stature; eyes ≈ 11 cm below top of head
+  return SEAT_CUSHION_HEIGHT_M + 0.52 * s - 0.11;
 }
 
 /** Top of head above floor for a seated person. */
@@ -45,11 +58,18 @@ export function seatedHeadTopM(statureCm: number): number {
 export const HEAD_Z_OFFSET = 0.12;
 
 export function eyePosition(seat: Seat, statureCm: number): Vec3 {
-  const reclined = seat.zone === "opera" || seat.zone === "double_sofa";
+  const mode =
+    seat.zone === "double_sofa"
+      ? "double_sofa"
+      : seat.zone === "opera"
+        ? "opera"
+        : "normal";
+  const zOffset =
+    mode === "double_sofa" ? 0.34 : mode === "opera" ? 0.22 : HEAD_Z_OFFSET;
   return [
     seat.position[0],
-    seat.position[1] + seatedEyeHeightM(statureCm, reclined),
-    seat.position[2] + HEAD_Z_OFFSET + (reclined ? 0.12 : 0),
+    seat.position[1] + seatedEyeHeightM(statureCm, mode),
+    seat.position[2] + zOffset,
   ];
 }
 
@@ -156,8 +176,11 @@ export function computeObstruction(
   };
 }
 
-export function rateSeat(t: Omit<Telemetry, "rating" | "warnings" | "overallScore">): SeatRating {
-  if (t.verticalAngleDeg > SMPTE_MAX_VERTICAL_DEG)
+export function rateSeat(
+  t: Omit<Telemetry, "rating" | "warnings" | "overallScore">,
+  effectiveNeckDeg = t.verticalAngleDeg,
+): SeatRating {
+  if (effectiveNeckDeg > SMPTE_MAX_VERTICAL_DEG)
     return { key: "neck", labelEn: "Neck Strain Warning", labelTh: "ระวังปวดคอ" };
   if (Math.abs(t.horizontalAngleDeg) > MAX_OFF_AXIS_DEG)
     return { key: "offaxis", labelEn: "Off-Axis", labelTh: "มุมเอียงข้าง" };
@@ -204,11 +227,14 @@ export function computeTelemetry(i: TelemetryInput): Telemetry {
       ? computeObstruction(aud, eye, i.frontSeat, i.frontPersonCm)
       : null;
 
-  // View score: FOV close to ideal, penalise neck tilt & off-axis angle
+  // View score: FOV close to ideal, penalise neck tilt (accounting for recline/daybed pillow relief) & off-axis angle
+  const neckReliefDeg =
+    seat.zone === "double_sofa" ? 14 : seat.zone === "opera" ? 5 : 0;
+  const effectiveNeckDeg = Math.max(0, verticalAngleDeg - neckReliefDeg);
   const ideal = aud.seatLayout.idealFovDeg ?? (aud.screenType === "giant" ? 62 : 42);
   const fovDiff = (fovHorizontalDeg - ideal) / (ideal * 0.45);
   let viewScore = 100 * Math.exp(-0.5 * fovDiff * fovDiff);
-  viewScore -= Math.max(0, verticalAngleDeg - 10) * 3.5;
+  viewScore -= Math.max(0, effectiveNeckDeg - 10) * 3.5;
   viewScore -= Math.max(0, Math.abs(horizontalAngleDeg) - 8) * 2.2;
   if (obstruction) viewScore -= obstruction.blockedPct * 0.6;
   viewScore = clamp(Math.round(viewScore), 0, 100);
@@ -227,9 +253,10 @@ export function computeTelemetry(i: TelemetryInput): Telemetry {
   };
 
   const warnings: string[] = [];
-  if (verticalAngleDeg > SMPTE_MAX_VERTICAL_DEG)
+  if (effectiveNeckDeg > SMPTE_MAX_VERTICAL_DEG)
     warnings.push(`เงยคอ ${verticalAngleDeg.toFixed(1)}° เกินเกณฑ์ SMPTE 15°`);
-  if (topAngleDeg > 35) warnings.push(`ขอบบนจอสูง ${topAngleDeg.toFixed(0)}° (> 35°)`);
+  if (topAngleDeg > 35 && seat.zone !== "double_sofa")
+    warnings.push(`ขอบบนจอสูง ${topAngleDeg.toFixed(0)}° (> 35°)`);
   if (Math.abs(horizontalAngleDeg) > MAX_OFF_AXIS_DEG)
     warnings.push(`มุมเอียงข้าง ${Math.abs(horizontalAngleDeg).toFixed(0)}° ภาพอาจบิดเบี้ยว`);
   if (fovHorizontalDeg < 30) warnings.push(`จอดูเล็ก (FOV ${fovHorizontalDeg.toFixed(0)}° < 30°)`);
@@ -237,7 +264,7 @@ export function computeTelemetry(i: TelemetryInput): Telemetry {
     warnings.push(`ศีรษะแถวหน้าบังจอ ${obstruction.blockedPct}%`);
 
   const overallScore = Math.round(viewScore * 0.65 + audio.score * 0.35);
-  return { ...base, overallScore, rating: rateSeat(base), warnings };
+  return { ...base, overallScore, rating: rateSeat(base, effectiveNeckDeg), warnings };
 }
 
 /** Scoring every seat (empty front row) — used for heatmaps & "best seat". */

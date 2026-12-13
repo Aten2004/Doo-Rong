@@ -33,11 +33,19 @@ export function buildRoom(aud: Auditorium): RoomGeometry {
   const flat = Math.max(1, L.flatFrontRows ?? 1);
   const rows: RowGeometry[] = [];
   let z = aud.distanceToFirstRowM - aud.rowPitchM * 0.45; // front edge of closest row platform
+  let extraRise = 0;
   L.rows.forEach((r, i) => {
     const gapBefore = r.gapBeforeM ?? 0;
     z += gapBefore;
     const depth = r.pitchM ?? aud.rowPitchM;
-    const floorY = Math.max(0, i - (flat - 1)) * aud.riserHeightM;
+    const rowExtra =
+      r.extraRiseM !== undefined
+        ? r.extraRiseM
+        : r.label === "VP" && i > 0
+          ? aud.riserHeightM * 0.9
+          : 0;
+    extraRise += rowExtra;
+    const floorY = Math.max(0, i - (flat - 1)) * aud.riserHeightM + extraRise;
     rows.push({
       label: r.label,
       index: i,

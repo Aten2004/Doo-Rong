@@ -129,28 +129,34 @@ export function premiumSeat(w: number): SeatGeometrySet {
   return { fabric, frame: merge(frame) };
 }
 
-/** Double Sofa (Theater 09 Kids-style), origin at pair center (width = 2 * w). */
+/** Double Sofa Bed (Theater 09 Kids-style daybed), origin at pair center (width = 2 * w). */
 export function doubleSofaPair(w: number): SeatGeometrySet {
-  const recline = 0.28;
-  const cw = w * 0.88;
+  const recline = 0.5;
+  const cw = w * 0.9;
   const fabric = merge([
-    box(cw, 0.18, 0.6, -w / 2, 0.42, -0.04),
-    box(cw, 0.18, 0.6, w / 2, 0.42, -0.04),
-    reclined(w * 1.86, 0.66, 0.18, 0.48, 0.26, recline),
-    reclined(cw * 0.82, 0.22, 0.17, 0.48, 0.28, recline, 0.62).translate(-w / 2, 0, 0),
-    reclined(cw * 0.82, 0.22, 0.17, 0.48, 0.28, recline, 0.62).translate(w / 2, 0, 0),
-    // cozy bolster pillows
-    box(0.24, 0.18, 0.14, -w * 0.65, 0.58, 0.12),
-    box(0.24, 0.18, 0.14, w * 0.65, 0.58, 0.12),
+    // deep twin mattress bed surface extending toward the screen (-Z)
+    box(cw, 0.2, 1.28, -w / 2, 0.34, -0.08),
+    box(cw, 0.2, 1.28, w / 2, 0.34, -0.08),
+    // rounded front mattress bolster
+    box(w * 1.88, 0.14, 0.18, 0, 0.37, -0.68),
+    // padded headboard backrest
+    reclined(w * 1.88, 0.58, 0.16, 0.42, 0.52, recline),
+    // thick angled head pillows resting on headboard
+    reclined(cw * 0.84, 0.28, 0.17, 0.46, 0.42, recline + 0.14).translate(-w / 2, 0, 0),
+    reclined(cw * 0.84, 0.28, 0.17, 0.46, 0.42, recline + 0.14).translate(w / 2, 0, 0),
+    // cozy side pillows & center throw cushion
+    box(0.22, 0.16, 0.42, -w * 0.7, 0.5, 0.24),
+    box(0.22, 0.16, 0.42, w * 0.7, 0.5, 0.24),
   ]);
   const frame: THREE.BufferGeometry[] = [
-    box(w * 2.04, 0.32, 0.72, 0, 0.16, 0.02),
-    reclined(w * 1.94, 0.86, 0.04, 0.36, 0.36, recline),
+    // solid upholstered bed platform base
+    box(w * 2.04, 0.24, 1.38, 0, 0.12, -0.05),
+    reclined(w * 1.94, 0.74, 0.04, 0.34, 0.62, recline),
   ];
   for (const s of [-1, 1]) {
     frame.push(
-      box(0.16, 0.28, 0.74, s * (w - 0.03), 0.52, 0.0),
-      cyl(0.05, 0.045, 0.07, s * (w - 0.03), 0.67, -0.28),
+      box(0.15, 0.24, 1.26, s * (w - 0.03), 0.44, -0.04),
+      cyl(0.05, 0.045, 0.07, s * (w - 0.03), 0.57, -0.52),
     );
   }
   return { fabric, frame: merge(frame) };
