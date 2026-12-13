@@ -7,3 +7,8 @@ out
 next-env.d.ts
 .vercel
 .data
+.agents/
+.codex/
+.gemini/
+.impeccable/
+PRODUCT.md
