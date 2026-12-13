@@ -13,6 +13,7 @@ import type {
   Vec3,
 } from "@/types/cinema";
 import { eyePosition } from "@/lib/acoustics-optics";
+import { isKidsAuditorium } from "@/lib/theater-geometry";
 import { IconAlertTriangle } from "@/components/ui/Icons";
 import FrontRowHeads from "./FrontRowHeads";
 import GlbTheaterLoader from "./GlbTheaterLoader";
@@ -152,6 +153,8 @@ export default function CinemaCanvas({
     );
   }
 
+  const isKids = isKidsAuditorium(aud);
+
   return (
     <div
       className={`relative h-full w-full touch-none select-none cursor-grab active:cursor-grabbing ${className ?? ""}`}
@@ -192,11 +195,11 @@ export default function CinemaCanvas({
           headTargetRef={headTargetRef}
         />
 
-        {/* Ambient & screen-spill theater lighting */}
-        <ambientLight intensity={0.16} color="#a9b8d8" />
-        <hemisphereLight args={["#2d3550", "#171014", 0.38]} />
+        {/* Ambient & screen-spill theater lighting (+30% ambient light for Kids Cinema) */}
+        <ambientLight intensity={isKids ? 0.28 : 0.16} color={isKids ? "#cfd8ec" : "#a9b8d8"} />
+        <hemisphereLight args={[isKids ? "#3e4869" : "#2d3550", isKids ? "#231920" : "#171014", isKids ? 0.54 : 0.38]} />
         <ScreenSpillLight screenCenter={room.screenCenter} roomDepth={room.depthM} mode={settings.screenMode} />
-        <directionalLight position={[0, room.ceilingM, room.depthM]} intensity={0.22} color="#ffcf96" />
+        <directionalLight position={[0, room.ceilingM, room.depthM]} intensity={isKids ? 0.32 : 0.22} color="#ffcf96" />
 
         {/* Auditorium geometry: procedural or drop-in Blender .glb */}
         {aud.glbModelUrl ? (

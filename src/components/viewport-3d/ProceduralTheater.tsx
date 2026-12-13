@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Auditorium, RoomGeometry, Seat, Speaker, ZoneType } from "@/types/cinema";
-import { floorAt } from "@/lib/theater-geometry";
+import { floorAt, isKidsAuditorium, usesLeatherNormalSeats } from "@/lib/theater-geometry";
 import { SEAT_FABRIC_COLOR, SEAT_FABRIC_ROUGHNESS, seatGeometryFor } from "./seat-geometry";
 import { createScreenGeometry } from "./ScreenContent";
 import { carpetTexture, exitSignTexture, fabricTexture, glowTexture } from "./textures";
@@ -22,11 +22,14 @@ interface Props {
  * speaker arrays, projection booth & beam, and instanced cinema seats.
  */
 function ProceduralTheater({ aud, room, seats, speakers }: Props) {
+  const isKids = isKidsAuditorium(aud);
+  const leatherNormal = usesLeatherNormalSeats(aud);
   return (
     <group>
-      <Architecture aud={aud} room={room} />
+      <Architecture aud={aud} room={room} isKids={isKids} />
       <AisleSteps aud={aud} room={room} />
-      <SeatField seats={seats} />
+      {isKids && <KidsPlayZone room={room} />}
+      <SeatField seats={seats} leatherNormal={leatherNormal} />
       <WallPanels room={room} />
       <SpeakerCabinets speakers={speakers} room={room} />
       <ExitSigns room={room} />
@@ -39,7 +42,7 @@ export default memo(ProceduralTheater);
 
 /* ─────────────────────────────── Architecture ─────────────────────────────── */
 
-function Architecture({ aud, room }: { aud: Auditorium; room: RoomGeometry }) {
+function Architecture({ aud, room, isKids }: { aud: Auditorium; room: RoomGeometry; isKids: boolean }) {
   const { widthM: W, depthM: D, ceilingM: C } = room;
   const L = aud.seatLayout;
 
@@ -106,8 +109,8 @@ function Architecture({ aud, room }: { aud: Auditorium; room: RoomGeometry }) {
   const curtainW = (W - aud.screenWidthM) / 2 + 0.3;
 
   const isGiant = aud.screenType === "giant";
-  const sconceColor = isGiant ? "#60A5FA" : "#FFB45A";
-  const sconceWash = isGiant ? "#38BDF8" : "#FF9F45";
+  const sconceColor = isGiant ? "#60A5FA" : isKids ? "#FBBF24" : "#FFB45A";
+  const sconceWash = isGiant ? "#38BDF8" : isKids ? "#F59E0B" : "#FF9F45";
   const glow = glowTexture();
   const sconceZ = useMemo(() => {
     const zs: number[] = [];
@@ -193,7 +196,7 @@ function Architecture({ aud, room }: { aud: Auditorium; room: RoomGeometry }) {
               </mesh>
               <mesh position={[-s * 0.03, 0.6, 0]} rotation-y={(-s * Math.PI) / 2}>
                 <planeGeometry args={[1.6, 2.2]} />
-                <meshBasicMaterial map={glow} color={sconceWash} transparent opacity={isGiant ? 0.26 : 0.22} depthWrite={false} blending={THREE.AdditiveBlending} />
+                <meshBasicMaterial map={glow} color={sconceWash} transparent opacity={isGiant ? 0.26 : isKids ? 0.34 : 0.22} depthWrite={false} blending={THREE.AdditiveBlending} />
               </mesh>
             </group>
           );
@@ -316,9 +319,82 @@ function AisleSteps({ aud, room }: { aud: Auditorium; room: RoomGeometry }) {
   );
 }
 
+/* ───────────────────────── Kids Cinema Play Zone ──────────────────────────── */
+
+function KidsPlayZone({ room }: { room: RoomGeometry }) {
+  const frontZ = room.rows[0]?.zFront ?? 4.6;
+  const playZ = Math.max(1.8, frontZ - 1.55);
+  const pitW = Math.min(7.2, room.widthM * 0.44);
+  const pitX = -pitW * 0.22;
+  const slideX = pitX + pitW / 2 + 1.05;
+
+  const balls = useMemo(
+    () => [
+      { pos: [-0.8, 0.24, -0.35] as const, color: "#F59E0B" },
+      { pos: [-0.3, 0.26, 0.22] as const, color: "#38BDF8" },
+      { pos: [0.25, 0.24, -0.18] as const, color: "#F43F5E" },
+      { pos: [0.75, 0.26, 0.3] as const, color: "#34D399" },
+      { pos: [-0.55, 0.25, 0.32] as const, color: "#A78BFA" },
+      { pos: [0.45, 0.25, 0.15] as const, color: "#FBBF24" },
+    ],
+    [],
+  );
+
+  return (
+    <group position={[0, 0, playZ]}>
+      {/* Colorful soft play mat */}
+      <mesh position={[0, 0.015, 0]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[pitW + 3.2, 2.2]} />
+        <meshStandardMaterial color="#1B2A4A" roughness={0.95} />
+      </mesh>
+      {/* Ball pit cushioned walls */}
+      <group position={[pitX, 0, 0]}>
+        <mesh position={[0, 0.16, -0.78]}>
+          <boxGeometry args={[pitW, 0.32, 0.14]} />
+          <meshStandardMaterial color="#2563EB" roughness={0.85} />
+        </mesh>
+        <mesh position={[0, 0.16, 0.78]}>
+          <boxGeometry args={[pitW, 0.32, 0.14]} />
+          <meshStandardMaterial color="#2563EB" roughness={0.85} />
+        </mesh>
+        <mesh position={[-pitW / 2, 0.16, 0]}>
+          <boxGeometry args={[0.14, 0.32, 1.7]} />
+          <meshStandardMaterial color="#F59E0B" roughness={0.85} />
+        </mesh>
+        <mesh position={[pitW / 2, 0.16, 0]}>
+          <boxGeometry args={[0.14, 0.32, 1.7]} />
+          <meshStandardMaterial color="#F59E0B" roughness={0.85} />
+        </mesh>
+        {/* Ball pit floor + low-poly colorful ball cluster */}
+        <mesh position={[0, 0.08, 0]}>
+          <boxGeometry args={[pitW - 0.16, 0.14, 1.44]} />
+          <meshStandardMaterial color="#1D4ED8" roughness={0.9} />
+        </mesh>
+        {balls.map((b, idx) => (
+          <mesh key={idx} position={[b.pos[0] * (pitW / 4.2), b.pos[1], b.pos[2]]}>
+            <sphereGeometry args={[0.13, 10, 8]} />
+            <meshStandardMaterial color={b.color} roughness={0.55} />
+          </mesh>
+        ))}
+      </group>
+      {/* Compact kid-height indoor slide (stays < 0.95 m so screen sightlines remain clear) */}
+      <group position={[slideX, 0, 0]}>
+        <mesh position={[0, 0.38, 0.35]}>
+          <boxGeometry args={[0.85, 0.76, 0.65]} />
+          <meshStandardMaterial color="#DC2626" roughness={0.7} />
+        </mesh>
+        <mesh position={[0, 0.42, -0.38]} rotation-x={0.52}>
+          <boxGeometry args={[0.72, 0.08, 1.15]} />
+          <meshStandardMaterial color="#FBBF24" roughness={0.45} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
 /* ─────────────────────────────── Seat field ─────────────────────────────── */
 
-function SeatField({ seats }: { seats: Seat[] }) {
+function SeatField({ seats, leatherNormal }: { seats: Seat[]; leatherNormal: boolean }) {
   const groups = useMemo(() => {
     const m = new Map<
       string,
@@ -344,6 +420,7 @@ function SeatField({ seats }: { seats: Seat[] }) {
           width={g.width}
           paired={g.paired}
           positions={g.pos}
+          leatherNormal={leatherNormal}
         />
       ))}
     </group>
@@ -355,15 +432,19 @@ function SeatInstances({
   width,
   paired,
   positions,
+  leatherNormal,
 }: {
   zone: ZoneType;
   width: number;
   paired: boolean;
   positions: [number, number, number][];
+  leatherNormal: boolean;
 }) {
   const geo = useMemo(() => seatGeometryFor(zone, width, paired), [zone, width, paired]);
   const fabricRef = useRef<THREE.InstancedMesh>(null);
   const frameRef = useRef<THREE.InstancedMesh>(null);
+  const isLeather = zone === "opera" || zone === "premium" || (zone === "normal" && leatherNormal);
+  const roughness = zone === "normal" && leatherNormal ? 0.45 : SEAT_FABRIC_ROUGHNESS[zone];
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
@@ -389,8 +470,8 @@ function SeatInstances({
       <instancedMesh ref={fabricRef} args={[geo.fabric, undefined, positions.length]} frustumCulled={false}>
         <meshStandardMaterial
           color={SEAT_FABRIC_COLOR[zone]}
-          roughness={SEAT_FABRIC_ROUGHNESS[zone]}
-          metalness={zone === "opera" || zone === "premium" ? 0.08 : 0}
+          roughness={roughness}
+          metalness={isLeather ? 0.08 : 0}
         />
       </instancedMesh>
       <instancedMesh ref={frameRef} args={[geo.frame, undefined, positions.length]} frustumCulled={false}>

@@ -10,6 +10,7 @@ interface Props {
   onChange: (patch: Partial<SimulatorSettings>) => void;
   onResetView: () => void;
   headTurned?: boolean;
+  soundLabel?: string;
   compact?: boolean;
   className?: string;
 }
@@ -19,6 +20,7 @@ export default function SimulatorControls({
   onChange,
   onResetView,
   headTurned,
+  soundLabel = "ลำโพง 3D",
   compact,
   className,
 }: Props) {
@@ -117,14 +119,18 @@ export default function SimulatorControls({
       {/* Screen Aspect, Calibration, Speakers, Reset View */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-metal/80 pt-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          {(["2.39", "1.85"] as AspectRatio[]).map((aspect) => (
+          {(["2.39", "1.90", "1.85"] as AspectRatio[]).map((aspect) => (
             <button
               key={aspect}
               type="button"
               onClick={() => onChange({ aspect })}
               className={`chip tabular ${settings.aspect === aspect ? "chip-active" : ""}`}
             >
-              {aspect === "2.39" ? "2.39:1 Scope" : "1.85:1 Flat"}
+              {aspect === "2.39"
+                ? "2.39:1 Scope"
+                : aspect === "1.90"
+                  ? "1.90:1 IMAX"
+                  : "1.85:1 Flat"}
             </button>
           ))}
           {(
@@ -148,7 +154,7 @@ export default function SimulatorControls({
             className={`chip ${settings.showSpeakers ? "chip-active" : ""}`}
           >
             <IconSpeaker className="h-3.5 w-3.5" />
-            <span>ลำโพง Atmos 3D</span>
+            <span>{soundLabel}</span>
           </button>
         </div>
 

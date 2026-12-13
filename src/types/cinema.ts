@@ -17,8 +17,9 @@ export type ScreenType = "standard" | "giant";
 /** Seat zone / tier across the 9 reference auditoriums. */
 export type ZoneType = "normal" | "premium" | "honeymoon" | "double_sofa" | "opera";
 
-export type AspectRatio = "2.39" | "1.85";
+export type AspectRatio = "2.39" | "1.90" | "1.85";
 export type ScreenContentMode = "movie" | "test";
+export type SoundSystem = "imax-12ch" | "dolby-7.1" | "kids-7.1";
 
 export interface CinemaChain {
   id: string;
@@ -84,6 +85,12 @@ export interface SeatLayout {
   acousticCenter?: [number, number];
   /** Ideal horizontal field-of-view (deg) for this screen format. */
   idealFovDeg?: number;
+  /** Hall audio system profile (used for speaker arrays & HUD labels). */
+  soundSystem?: SoundSystem;
+  /** Brighter ambient lighting + kids play zone in 3D. */
+  isKidsCinema?: boolean;
+  /** Leather upholstery for Normal seats (e.g. IMAX). */
+  leatherNormalSeats?: boolean;
   zones?: Partial<Record<ZoneType, ZoneInfo>>;
   rows: RowLayout[];
 }

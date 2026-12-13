@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  AspectRatio,
   Auditorium,
   CinemaCatalog,
   FrontRowMode,
@@ -19,6 +20,9 @@ import {
   buildRoom,
   buildSeats,
   buildSpeakers,
+  resolveScreenFormat,
+  resolveSoundSystem,
+  soundSystemLabel,
 } from "@/lib/theater-geometry";
 import { RATING_STYLE } from "@/lib/theme";
 import SeatLegend from "@/components/seat-map/SeatLegend";
@@ -184,7 +188,10 @@ export default function ResponsiveShell({ catalog }: Props) {
     [branch, audId],
   );
 
-  const [settings, setSettings] = useState<SimulatorSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<SimulatorSettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    aspect: resolveScreenFormat(branch.auditoriums[0]).aspect,
+  }));
   const [heatmap, setHeatmap] = useState(false);
   const [mobile3DOpen, setMobile3DOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -202,6 +209,8 @@ export default function ResponsiveShell({ catalog }: Props) {
 
   // Derived room, seats, speakers (cached per Auditorium instance)
   const { room, seats, speakers } = useMemo(() => getDerivedTheater(aud), [aud]);
+  const screenFormat = useMemo(() => resolveScreenFormat(aud), [aud]);
+  const soundInfo = useMemo(() => soundSystemLabel(resolveSoundSystem(aud)), [aud]);
   const allScores = useMemo(
     () => scoreAllSeats(aud, room, speakers, seats, settings.viewerHeightCm),
     [aud, room, speakers, seats, settings.viewerHeightCm],
@@ -242,6 +251,10 @@ export default function ResponsiveShell({ catalog }: Props) {
         if (markSessionKeyOnce(`doorong_th_${nextAud.code}`)) {
           sendTrackEvent("/event/theater", nextAud.code);
         }
+        setSettings((prev) => ({
+          ...prev,
+          aspect: resolveScreenFormat(nextAud).aspect,
+        }));
         const { room: nr, seats: ns, speakers: nsp } = getDerivedTheater(nextAud);
         const sc = scoreAllSeats(nextAud, nr, nsp, ns, settings.viewerHeightCm);
         let top = ns[0];
@@ -399,6 +412,10 @@ export default function ResponsiveShell({ catalog }: Props) {
       setBranchIdx(targetBranchIdx);
       setAudId(targetAud.id);
       setSelectedCode(resolvedSeat.code);
+      setSettings((prev) => ({
+        ...prev,
+        aspect: resolveScreenFormat(targetAud).aspect,
+      }));
     } else if (reqSeat) {
       const matchedSeat = seats.find((s) => s.code.toUpperCase() === reqSeat);
       if (matchedSeat) {
@@ -777,6 +794,7 @@ export default function ResponsiveShell({ catalog }: Props) {
                   onChange={patchSettings}
                   onResetView={triggerResetView}
                   headTurned={headTurned}
+                  soundLabel={`ลำโพง ${soundInfo.short}`}
                 />
               </div>
             )}
@@ -873,13 +891,13 @@ export default function ResponsiveShell({ catalog }: Props) {
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        patchSettings({
-                          aspect: settings.aspect === "2.39" ? "1.85" : "2.39",
-                        })
-                      }
+                      onClick={() => {
+                        const order: AspectRatio[] = ["2.39", "1.90", "1.85"];
+                        const next = order[(order.indexOf(settings.aspect) + 1) % order.length];
+                        patchSettings({ aspect: next });
+                      }}
                       className="chip tabular px-2 py-0.5 text-[11px]"
-                      title="สลับอัตราส่วนจอ 2.39:1 / 1.85:1"
+                      title="สลับอัตราส่วนภาพ 2.39:1 / 1.90:1 / 1.85:1"
                     >
                       {settings.aspect}:1
                     </button>
@@ -891,9 +909,10 @@ export default function ResponsiveShell({ catalog }: Props) {
                       className={`chip px-2 py-0.5 text-[11px] ${
                         settings.showSpeakers ? "chip-active" : ""
                       }`}
+                      title={`แสดงตำแหน่ง${soundInfo.full}`}
                     >
                       <IconSpeaker className="h-3 w-3" />
-                      <span>Atmos</span>
+                      <span>{soundInfo.short}</span>
                     </button>
                   </>
                 )}
@@ -932,6 +951,9 @@ export default function ResponsiveShell({ catalog }: Props) {
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-metal px-3 py-1.5 text-xs text-zinc-300">
             <div className="truncate font-medium text-zinc-100">{aud.displayName}</div>
             <div className="tabular flex shrink-0 items-center gap-2 text-[11px] text-zinc-400">
+              <span className="hidden rounded border border-metal bg-obsidian px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 sm:inline">
+                {screenFormat.labelTh}
+              </span>
               <span>
                 จอ {aud.screenWidthM}×{aud.screenHeightM} ม.
               </span>
@@ -1237,6 +1259,7 @@ export default function ResponsiveShell({ catalog }: Props) {
                   onChange={patchSettings}
                   onResetView={triggerResetView}
                   headTurned={headTurned}
+                  soundLabel={`ลำโพง ${soundInfo.short}`}
                   compact
                 />
               </div>

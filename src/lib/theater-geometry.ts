@@ -1,8 +1,10 @@
 import type {
+  AspectRatio,
   Auditorium,
   RoomGeometry,
   RowGeometry,
   Seat,
+  SoundSystem,
   Speaker,
   Vec3,
   ZoneType,
@@ -172,10 +174,44 @@ export function buildSeats(aud: Auditorium, room: RoomGeometry = buildRoom(aud))
   return seats;
 }
 
+export function resolveSoundSystem(aud: Auditorium): SoundSystem {
+  if (aud.seatLayout.soundSystem) return aud.seatLayout.soundSystem;
+  if (aud.code === "IMAX") return "imax-12ch";
+  if (aud.code === "T09") return "kids-7.1";
+  return "dolby-7.1";
+}
+
+export function soundSystemLabel(sys: SoundSystem): { short: string; full: string } {
+  switch (sys) {
+    case "imax-12ch":
+      return { short: "IMAX 12-CH", full: "IMAX 12-CH Sound" };
+    case "kids-7.1":
+      return { short: "Kids 7.1", full: "Kids 7.1 (เสียง -20%)" };
+    default:
+      return { short: "Dolby 7.1", full: "Dolby Surround 7.1" };
+  }
+}
+
+export function resolveScreenFormat(aud: Auditorium): { aspect: AspectRatio; labelTh: string } {
+  if (aud.code === "IMAX") return { aspect: "1.90", labelTh: "จอ IMAX 1.90:1" };
+  const ratio = aud.screenWidthM / Math.max(0.1, aud.screenHeightM);
+  if (ratio <= 2.05) return { aspect: "1.85", labelTh: "จอ Flat 1.85:1" };
+  return { aspect: "2.39", labelTh: "จอ Scope 2.39:1" };
+}
+
+export function isKidsAuditorium(aud: Auditorium): boolean {
+  return Boolean(aud.seatLayout.isKidsCinema || aud.code === "T09");
+}
+
+export function usesLeatherNormalSeats(aud: Auditorium): boolean {
+  return Boolean(aud.seatLayout.leatherNormalSeats || aud.code === "IMAX");
+}
+
 /** Speaker placement used by both the 3D renderer and the acoustic model. */
 export function buildSpeakers(aud: Auditorium, room: RoomGeometry): Speaker[] {
   const W = aud.screenWidthM;
   const yScreen = aud.seatLayout.screenBottomM + aud.screenHeightM * 0.55;
+  const hasHeightChannels = resolveSoundSystem(aud) === "imax-12ch";
   const sp: Speaker[] = [
     { id: "L", channel: "L", position: [-W * 0.36, yScreen, -0.6] },
     { id: "C", channel: "C", position: [0, yScreen, -0.6] },
@@ -199,15 +235,17 @@ export function buildSpeakers(aud: Auditorium, room: RoomGeometry): Speaker[] {
     const x = -room.widthM * 0.3 + (room.widthM * 0.6 * i) / (nb - 1);
     sp.push({ id: `Bs${i}`, channel: "Bs", position: [x, back + 3.0, room.depthM - 0.2] });
   }
-  const nt = Math.max(4, Math.round(room.depthM / 4));
-  for (let i = 0; i < nt; i++) {
-    const z = room.depthM * 0.12 + ((room.depthM * 0.82) * i) / (nt - 1);
-    for (const side of [-1, 1]) {
-      sp.push({
-        id: `Top${side}_${i}`,
-        channel: "Top",
-        position: [side * room.widthM * 0.24, room.ceilingM - 0.25, z],
-      });
+  if (hasHeightChannels) {
+    const nt = Math.max(4, Math.round(room.depthM / 4));
+    for (let i = 0; i < nt; i++) {
+      const z = room.depthM * 0.12 + ((room.depthM * 0.82) * i) / (nt - 1);
+      for (const side of [-1, 1]) {
+        sp.push({
+          id: `Top${side}_${i}`,
+          channel: "Top",
+          position: [side * room.widthM * 0.24, room.ceilingM - 0.25, z],
+        });
+      }
     }
   }
   return sp;

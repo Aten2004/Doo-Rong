@@ -3,6 +3,11 @@
 import { useState } from "react";
 import type { Auditorium, Seat, Telemetry } from "@/types/cinema";
 import { MAX_OFF_AXIS_DEG, SMPTE_MAX_VERTICAL_DEG } from "@/lib/acoustics-optics";
+import {
+  isKidsAuditorium,
+  resolveSoundSystem,
+  soundSystemLabel,
+} from "@/lib/theater-geometry";
 import { RATING_STYLE } from "@/lib/theme";
 import {
   IconAlertTriangle,
@@ -31,7 +36,9 @@ export default function TelemetryPanel({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const zoneInfo = aud.seatLayout.zones?.[seat.zone];
   const rStyle = RATING_STYLE[telemetry.rating.key];
-  const neckWarn = telemetry.verticalAngleDeg > SMPTE_MAX_VERTICAL_DEG;
+  const soundInfo = soundSystemLabel(resolveSoundSystem(aud));
+  const isKids = isKidsAuditorium(aud);
+  const neckWarn = telemetry.rating.key === "neck";
   const offAxisWarn = Math.abs(telemetry.horizontalAngleDeg) > MAX_OFF_AXIS_DEG;
   const horizDir =
     Math.abs(telemetry.horizontalAngleDeg) < 2
@@ -205,7 +212,7 @@ export default function TelemetryPanel({
           {/* 4. Audio Sweet Spot */}
           <div className="rounded-lg border border-metal/80 bg-obsidian/70 px-2.5 py-1.5">
             <div className="hud-label flex items-center justify-between">
-              <span>เสียง Surround</span>
+              <span>{soundInfo.short}</span>
               <span className="tabular font-mono text-[11px] font-semibold text-gold">
                 {telemetry.audio.score}%
               </span>
@@ -221,16 +228,21 @@ export default function TelemetryPanel({
               <span className="font-mono">R {telemetry.audio.rightPct}%</span>
             </div>
             <div className="tabular mt-0.5 text-[10px] text-zinc-400">
-              F {telemetry.audio.frontPct}% · S {telemetry.audio.surroundPct}% · H{" "}
-              {telemetry.audio.heightPct}%
+              F {telemetry.audio.frontPct}% · S {telemetry.audio.surroundPct}%
+              {telemetry.audio.heightPct > 0 ? ` · H ${telemetry.audio.heightPct}%` : ""}
             </div>
           </div>
         </div>
       )}
 
-      {/* Obstruction & Warnings */}
-      {(telemetry.obstruction || filteredWarnings.length > 0) && (
+      {/* Obstruction, Kids Mode & Warnings */}
+      {(telemetry.obstruction || isKids || filteredWarnings.length > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {isKids && (
+            <span className="inline-flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200">
+              โหมด Kids · แสง +30% · เสียง -20%
+            </span>
+          )}
           {telemetry.obstruction && (
             <span
               className={`tabular inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
