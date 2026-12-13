@@ -36,6 +36,7 @@ import {
   IconChevronRight,
   IconCrosshair,
   IconCube3D,
+  IconDownload,
   IconEye,
   IconEyeOff,
   IconFlame,
@@ -83,6 +84,11 @@ function CanvasSkeleton() {
       </div>
     </div>
   );
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 function useIsDesktop(): boolean | null {
@@ -187,6 +193,7 @@ export default function ResponsiveShell({ catalog }: Props) {
   const [resetSignal, setResetSignal] = useState(0);
   const [glbStatus, setGlbStatus] = useState<"loading" | "ready" | "error" | null>(null);
   const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const theaterBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const shareTimerRef = useRef<number | null>(null);
   const urlReadyRef = useRef(false);
@@ -498,6 +505,31 @@ export default function ResponsiveShell({ catalog }: Props) {
     }
   }, [aud.code, selectedSeat.code]);
 
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = useCallback(async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === "accepted") setInstallPrompt(null);
+    } catch {
+      // ignore prompt errors
+    }
+  }, [installPrompt]);
+
   // Keyboard shortcuts (Escape closes mobile modal; Arrows step seats; R resets view)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -603,9 +635,17 @@ export default function ResponsiveShell({ catalog }: Props) {
               <span className="hidden sm:inline">ฟีดแบค</span>
             </button>
 
-            <span className="hidden rounded-full border border-metal bg-obsidian px-2 py-0.5 text-[10px] text-zinc-400 xl:inline-flex">
-              {catalog.source === "supabase" ? "Live DB" : "Seed Template"}
-            </span>
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallPwa()}
+                className="chip border-gold/45 text-gold hover:bg-gold/15"
+                title="ติดตั้ง ดูโรง เป็นแอปบนอุปกรณ์ของคุณ"
+              >
+                <IconDownload className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">ติดตั้งแอป</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -745,9 +785,6 @@ export default function ResponsiveShell({ catalog }: Props) {
                   <IconChevronLeft className="h-3.5 w-3.5" />
                   <span className="hidden xl:inline">ซ้าย</span>
                 </button>
-                <span className="tabular px-1.5 font-mono text-xs font-bold text-gold">
-                  {selectedSeat.code}
-                </span>
                 <button
                   type="button"
                   disabled={!canNextSeat}
@@ -894,9 +931,6 @@ export default function ResponsiveShell({ catalog }: Props) {
               </span>
               <span>·</span>
               <span>{seats.length} ที่นั่ง</span>
-              <span className="hidden rounded border border-metal/80 bg-panel px-1.5 py-0.5 text-[10px] text-zinc-300 sm:inline">
-                {aud.glbModelUrl ? "GLB" : "Procedural 3D"}
-              </span>
             </div>
           </div>
 
@@ -1133,10 +1167,10 @@ export default function ResponsiveShell({ catalog }: Props) {
                   disabled={!canPrevSeat}
                   onClick={() => moveSeat(-1)}
                   className="btn-ghost min-h-[36px] px-2.5 py-1.5 text-xs"
-                  aria-label="ที่นั่งก่อนหน้า"
+                  aria-label="ที่นั่งซ้าย"
                 >
                   <IconChevronLeft className="h-3.5 w-3.5" />
-                  <span>Prev</span>
+                  <span>ซ้าย</span>
                 </button>
                 <button
                   type="button"
@@ -1163,9 +1197,9 @@ export default function ResponsiveShell({ catalog }: Props) {
                   disabled={!canNextSeat}
                   onClick={() => moveSeat(1)}
                   className="btn-ghost min-h-[36px] px-2.5 py-1.5 text-xs"
-                  aria-label="ที่นั่งถัดไป"
+                  aria-label="ที่นั่งขวา"
                 >
-                  <span>Next</span>
+                  <span>ขวา</span>
                   <IconChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
