@@ -360,18 +360,55 @@ export default function AdminDashboard({ initialAuthed }: Props) {
             </div>
 
             <div className="border-t border-metal pt-3">
-              <h3 className="text-xs font-semibold text-zinc-200">โรงเริ่มต้น / ยอดนิยม</h3>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {data?.stats.topAuditoriums.length ? (
-                  data.stats.topAuditoriums.map((a) => (
-                    <span key={a.code} className="chip tabular text-[11px]">
-                      <span className="font-mono text-gold">{a.code}</span>
-                      <span className="text-zinc-400">{a.count}</span>
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-xs text-zinc-500">ยังไม่มีข้อมูล</span>
-                )}
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-zinc-200">
+                  โรงที่คนกดสลับดู (14 วันล่าสุด)
+                </h3>
+                <span className="tabular text-[10px] text-zinc-500">1 ครั้ง/โรง/Session</span>
+              </div>
+              {data?.stats.theaterClicks.length ? (
+                (() => {
+                  const totalClicks = data.stats.theaterClicks.reduce((s, a) => s + a.count, 0);
+                  return (
+                    <div className="mt-2.5 space-y-2 text-xs">
+                      {data.stats.theaterClicks.map((a) => {
+                        const pct = totalClicks > 0 ? Math.round((a.count / totalClicks) * 100) : 0;
+                        return (
+                          <div key={a.code} className="space-y-1">
+                            <div className="flex justify-between text-zinc-300">
+                              <span className="font-mono font-semibold text-gold">{a.code}</span>
+                              <span className="tabular font-mono text-zinc-400">
+                                {a.count} ครั้ง ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-metal">
+                              <div className="h-full bg-gold/80" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
+              ) : (
+                <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                  รอข้อมูลจากการกดสลับโรงของผู้ใช้ใหม่ (ข้อมูลก่อนอัปเดตเก็บเฉพาะหน้าแรก)
+                </p>
+              )}
+
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-metal/70 pt-3">
+                <div className="rounded-lg border border-metal bg-obsidian/60 px-2.5 py-2">
+                  <div className="text-[10px] text-zinc-400">เปิดดู 3D (มือถือ)</div>
+                  <div className="tabular mt-0.5 font-mono text-sm font-bold text-zinc-100">
+                    {(data?.stats.mobile3dOpens ?? 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-metal bg-obsidian/60 px-2.5 py-2">
+                  <div className="text-[10px] text-zinc-400">แชร์ลิงก์ที่นั่ง</div>
+                  <div className="tabular mt-0.5 font-mono text-sm font-bold text-zinc-100">
+                    {(data?.stats.shareClicks ?? 0).toLocaleString()}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

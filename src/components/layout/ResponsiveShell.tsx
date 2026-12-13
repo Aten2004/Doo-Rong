@@ -30,6 +30,7 @@ import {
   IconArrowDown,
   IconArrowLeft,
   IconArrowUp,
+  IconCheck,
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
@@ -39,6 +40,7 @@ import {
   IconEyeOff,
   IconFlame,
   IconMessageSquare,
+  IconShare,
   IconSliders,
   IconSpeaker,
   IconStar,
@@ -125,6 +127,41 @@ function getDerivedTheater(aud: Auditorium) {
   return derived;
 }
 
+function markSessionKeyOnce(storageKey: string): boolean {
+  try {
+    if (sessionStorage.getItem(storageKey)) return false;
+    sessionStorage.setItem(storageKey, "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sendTrackEvent(
+  eventPath: string,
+  auditoriumCode: string,
+  includeReferrer = false,
+): void {
+  const w = window.innerWidth;
+  const deviceType = w < 768 ? "mobile" : w < 1024 ? "tablet" : "desktop";
+  const payload = JSON.stringify({
+    path: eventPath,
+    auditoriumCode,
+    deviceType,
+    referrer: includeReferrer ? document.referrer || null : null,
+  });
+  if (navigator.sendBeacon) {
+    navigator.sendBeacon("/api/track", new Blob([payload], { type: "application/json" }));
+  } else {
+    void fetch("/api/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true,
+    });
+  }
+}
+
 interface Props {
   catalog: CinemaCatalog;
 }
@@ -149,7 +186,11 @@ export default function ResponsiveShell({ catalog }: Props) {
   const [headTurned, setHeadTurned] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [glbStatus, setGlbStatus] = useState<"loading" | "ready" | "error" | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
   const theaterBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const shareTimerRef = useRef<number | null>(null);
+  const urlReadyRef = useRef(false);
+  const pendingDeepLinkRef = useRef<{ theater?: string; seat?: string } | null>(null);
 
   // Derived room, seats, speakers (cached per Auditorium instance)
   const { room, seats, speakers } = useMemo(() => getDerivedTheater(aud), [aud]);
@@ -185,10 +226,14 @@ export default function ResponsiveShell({ catalog }: Props) {
   // When switching auditorium or branch, jump to its Golden Sweet Spot
   const switchAuditorium = useCallback(
     (nextAudId: string) => {
+      if (nextAudId === aud.id) return;
       setAudId(nextAudId);
       setGlbStatus(null);
       const nextAud = branch.auditoriums.find((a) => a.id === nextAudId);
       if (nextAud) {
+        if (markSessionKeyOnce(`doorong_th_${nextAud.code}`)) {
+          sendTrackEvent("/event/theater", nextAud.code);
+        }
         const { room: nr, seats: ns, speakers: nsp } = getDerivedTheater(nextAud);
         const sc = scoreAllSeats(nextAud, nr, nsp, ns, settings.viewerHeightCm);
         let top = ns[0];
@@ -203,7 +248,7 @@ export default function ResponsiveShell({ catalog }: Props) {
         setSelectedCode(top.code);
       }
     },
-    [branch.auditoriums, settings.viewerHeightCm],
+    [aud.id, branch.auditoriums, settings.viewerHeightCm],
   );
 
   const selectedSeat = useMemo(
@@ -294,34 +339,164 @@ export default function ResponsiveShell({ catalog }: Props) {
     [seats, selectedSeat.rowIndex, selectedSeat.position],
   );
 
-  // Record 1 lightweight visit ping per browser session for /admin analytics
+  // Hydrate deep-link (?theater=...&seat=...&view=3d) and record 1 visit ping per session
   useEffect(() => {
-    try {
-      if (sessionStorage.getItem("doorong_visited")) return;
-      sessionStorage.setItem("doorong_visited", "1");
-    } catch {
-      // ignore storage errors
+    const params = new URLSearchParams(window.location.search);
+    const reqTheater = (params.get("theater") ?? params.get("t"))?.trim().toUpperCase();
+    const reqSeat = (params.get("seat") ?? params.get("s"))?.trim().toUpperCase();
+    const reqView = params.get("view")?.trim().toLowerCase();
+
+    let initialAudCode = aud.code;
+    let targetAud: Auditorium | undefined;
+    let targetBranchIdx = 0;
+
+    if (reqTheater) {
+      for (let bIdx = 0; bIdx < catalog.branches.length; bIdx++) {
+        const match = catalog.branches[bIdx].auditoriums.find(
+          (a) => a.code.toUpperCase() === reqTheater,
+        );
+        if (match) {
+          targetBranchIdx = bIdx;
+          targetAud = match;
+          break;
+        }
+      }
     }
-    const w = window.innerWidth;
-    const deviceType = w < 768 ? "mobile" : w < 1024 ? "tablet" : "desktop";
-    const payload = JSON.stringify({
-      path: "/",
-      auditoriumCode: aud.code,
-      deviceType,
-      referrer: document.referrer || null,
-    });
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon("/api/track", new Blob([payload], { type: "application/json" }));
-    } else {
-      void fetch("/api/track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload,
-        keepalive: true,
-      });
+
+    if (targetAud) {
+      initialAudCode = targetAud.code;
+      const { room: tr, seats: ts, speakers: tsp } = getDerivedTheater(targetAud);
+      const matchedSeat = reqSeat
+        ? ts.find((s) => s.code.toUpperCase() === reqSeat)
+        : undefined;
+      let resolvedSeat = matchedSeat;
+      if (!resolvedSeat) {
+        const sc = scoreAllSeats(targetAud, tr, tsp, ts, settings.viewerHeightCm);
+        let best = ts[0];
+        let max = -1;
+        for (const s of ts) {
+          const val = sc.get(s.code)?.overallScore ?? 0;
+          if (val > max) {
+            max = val;
+            best = s;
+          }
+        }
+        resolvedSeat = best;
+      }
+
+      pendingDeepLinkRef.current = {
+        theater: targetAud.code,
+        seat: resolvedSeat.code,
+      };
+      setBranchIdx(targetBranchIdx);
+      setAudId(targetAud.id);
+      setSelectedCode(resolvedSeat.code);
+    } else if (reqSeat) {
+      const matchedSeat = seats.find((s) => s.code.toUpperCase() === reqSeat);
+      if (matchedSeat) {
+        pendingDeepLinkRef.current = { seat: matchedSeat.code };
+        setSelectedCode(matchedSeat.code);
+      }
+    }
+
+    if (reqView === "3d" && window.innerWidth < 1024) {
+      setMobile3DOpen(true);
+    }
+
+    urlReadyRef.current = true;
+
+    if (markSessionKeyOnce("doorong_visited")) {
+      sendTrackEvent("/", initialAudCode, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep shareable ?theater=...&seat=... URL in sync
+  useEffect(() => {
+    if (!urlReadyRef.current) return;
+    const pending = pendingDeepLinkRef.current;
+    if (pending) {
+      const theaterReady = !pending.theater || pending.theater === aud.code;
+      const seatReady = !pending.seat || pending.seat === selectedSeat.code;
+      if (!theaterReady || !seatReady) return;
+      pendingDeepLinkRef.current = null;
+    }
+    try {
+      const nextQuery = `?theater=${encodeURIComponent(aud.code)}&seat=${encodeURIComponent(selectedSeat.code)}`;
+      if (window.location.search !== nextQuery) {
+        window.history.replaceState(null, "", nextQuery);
+      }
+    } catch {
+      // ignore history errors in sandboxed webviews
+    }
+  }, [aud.code, selectedSeat.code]);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+    };
+  }, []);
+
+  const openMobile3D = useCallback(() => {
+    setMobile3DOpen(true);
+    if (markSessionKeyOnce(`doorong_3d_${aud.code}`)) {
+      sendTrackEvent("/event/3d", aud.code);
+    }
+  }, [aud.code]);
+
+  const handleShareSeat = useCallback(async () => {
+    const url = `${window.location.origin}/?theater=${encodeURIComponent(aud.code)}&seat=${encodeURIComponent(selectedSeat.code)}`;
+    const label = `${SITE.nameTh} — ${aud.code} ที่นั่ง ${selectedSeat.code}`;
+    let mode: "shared" | "copied" = "copied";
+
+    if (window.innerWidth < 1024 && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: label,
+          text: `ดูมุมมอง 3D จากที่นั่ง ${selectedSeat.code} (${aud.code}) บน${SITE.nameTh}`,
+          url,
+        });
+        mode = "shared";
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+
+    if (mode === "copied") {
+      let copiedOk = false;
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(url);
+          copiedOk = true;
+        } catch {
+          copiedOk = false;
+        }
+      }
+      if (!copiedOk) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch {
+          // ignore fallback copy failure
+        }
+      }
+    }
+
+    setShareFeedback(mode);
+    if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+    shareTimerRef.current = window.setTimeout(() => setShareFeedback("idle"), 2200);
+
+    if (markSessionKeyOnce(`doorong_sh_${aud.code}_${selectedSeat.code}`)) {
+      sendTrackEvent("/event/share", aud.code);
+    }
+  }, [aud.code, selectedSeat.code]);
 
   // Keyboard shortcuts (Escape closes mobile modal; Arrows step seats; R resets view)
   useEffect(() => {
@@ -758,12 +933,34 @@ export default function ResponsiveShell({ catalog }: Props) {
                   </div>
                 </div>
               </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ${ratingStyle.bg} ${ratingStyle.text} ${ratingStyle.ring}`}
-              >
-                <RatingIcon ratingKey={telemetry.rating.key} className="h-3 w-3" />
-                <span>{telemetry.rating.labelTh}</span>
-              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleShareSeat()}
+                  className={`btn-ghost px-2.5 py-1 text-[11px] ${
+                    shareFeedback !== "idle" ? "border-gold bg-gold/15 text-gold" : ""
+                  }`}
+                  title={`คัดลอกลิงก์ที่นั่ง ${selectedSeat.code} (${aud.code})`}
+                >
+                  {shareFeedback !== "idle" ? (
+                    <>
+                      <IconCheck className="h-3.5 w-3.5" />
+                      <span>คัดลอกแล้ว</span>
+                    </>
+                  ) : (
+                    <>
+                      <IconShare className="h-3.5 w-3.5" />
+                      <span>แชร์</span>
+                    </>
+                  )}
+                </button>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ${ratingStyle.bg} ${ratingStyle.text} ${ratingStyle.ring}`}
+                >
+                  <RatingIcon ratingKey={telemetry.rating.key} className="h-3 w-3" />
+                  <span>{telemetry.rating.labelTh}</span>
+                </span>
+              </div>
             </div>
 
             {/* Future community reviews slot (hidden unless ENABLE_COMMUNITY_REVIEWS=true) */}
@@ -798,14 +995,36 @@ export default function ResponsiveShell({ catalog }: Props) {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMobile3DOpen(true)}
-              className="btn-gold min-h-[48px] w-full text-sm"
-            >
-              <IconCube3D className="h-4 w-4" />
-              <span>ดูมุมมอง 3D จากที่นั่งนี้ (Preview 3D POV)</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openMobile3D}
+                className="btn-gold min-h-[48px] flex-1 text-sm"
+              >
+                <IconCube3D className="h-4 w-4" />
+                <span>ดูมุมมอง 3D จากที่นั่งนี้</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareSeat()}
+                className={`btn-ghost min-h-[48px] shrink-0 px-3 text-xs ${
+                  shareFeedback !== "idle" ? "border-gold bg-gold/15 text-gold" : ""
+                }`}
+                aria-label={`แชร์ลิงก์ที่นั่ง ${selectedSeat.code}`}
+              >
+                {shareFeedback !== "idle" ? (
+                  <>
+                    <IconCheck className="h-4 w-4" />
+                    <span>คัดลอกแล้ว</span>
+                  </>
+                ) : (
+                  <>
+                    <IconShare className="h-4 w-4" />
+                    <span>แชร์</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </section>
       </main>
@@ -841,19 +1060,39 @@ export default function ResponsiveShell({ catalog }: Props) {
               </span>
             </div>
 
-            <button
-              type="button"
-              aria-expanded={showHud}
-              onClick={() => setShowHud((v) => !v)}
-              className={`chip ${showHud ? "chip-active" : ""}`}
-            >
-              {showHud ? (
-                <IconEyeOff className="h-3 w-3" />
-              ) : (
-                <IconEye className="h-3 w-3" />
-              )}
-              <span>มุมมอง</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleShareSeat()}
+                className={`chip ${shareFeedback !== "idle" ? "chip-active" : ""}`}
+                aria-label={`แชร์ลิงก์ที่นั่ง ${selectedSeat.code}`}
+              >
+                {shareFeedback !== "idle" ? (
+                  <>
+                    <IconCheck className="h-3 w-3" />
+                    <span>คัดลอกแล้ว</span>
+                  </>
+                ) : (
+                  <>
+                    <IconShare className="h-3 w-3" />
+                    <span>แชร์</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-expanded={showHud}
+                onClick={() => setShowHud((v) => !v)}
+                className={`chip ${showHud ? "chip-active" : ""}`}
+              >
+                {showHud ? (
+                  <IconEyeOff className="h-3 w-3" />
+                ) : (
+                  <IconEye className="h-3 w-3" />
+                )}
+                <span>มุมมอง</span>
+              </button>
+            </div>
           </div>
 
           {/* 3D Viewport Area */}

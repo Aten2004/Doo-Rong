@@ -206,9 +206,12 @@ export async function insertVisit(input: InsertVisitInput): Promise<void> {
   await writeLocalStore(store);
 }
 
-function buildStats(visits: VisitRecord[], totalVisitsOverride?: number) {
+function buildStats(rows: VisitRecord[], totalVisitsOverride?: number) {
   const now = new Date();
   const todayKey = bkkDateKey(now);
+
+  // Separate landing page visits from interaction events (/event/theater, /event/3d, /event/share)
+  const pageVisits = rows.filter((v) => !v.path.startsWith("/event/"));
 
   // Build 14-day window (oldest -> newest)
   const dayKeys: string[] = [];
@@ -233,7 +236,7 @@ function buildStats(visits: VisitRecord[], totalVisitsOverride?: number) {
   let todayVisits = 0;
   let visits7d = 0;
 
-  for (const v of visits) {
+  for (const v of pageVisits) {
     const k = bkkDateKey(v.createdAt);
     const hash = v.visitorHash ?? v.id;
 
@@ -259,6 +262,19 @@ function buildStats(visits: VisitRecord[], totalVisitsOverride?: number) {
     }
   }
 
+  const theaterClickCounts = new Map<string, number>();
+  let mobile3dOpens = 0;
+  let shareClicks = 0;
+  for (const ev of rows) {
+    if (ev.path === "/event/theater" && ev.auditoriumCode) {
+      theaterClickCounts.set(ev.auditoriumCode, (theaterClickCounts.get(ev.auditoriumCode) ?? 0) + 1);
+    } else if (ev.path === "/event/3d") {
+      mobile3dOpens++;
+    } else if (ev.path === "/event/share") {
+      shareClicks++;
+    }
+  }
+
   const dailySeries: DailyVisitPoint[] = dayKeys.map((date) => {
     const entry = dayMap.get(date)!;
     const [, m, d] = date.split("-");
@@ -275,16 +291,24 @@ function buildStats(visits: VisitRecord[], totalVisitsOverride?: number) {
     .sort((a, b) => b.count - a.count)
     .slice(0, 9);
 
+  const theaterClicks = Array.from(theaterClickCounts.entries())
+    .map(([code, count]) => ({ code, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
+
   return {
-    totalVisits: totalVisitsOverride ?? visits.length,
+    totalVisits: totalVisitsOverride ?? pageVisits.length,
     todayVisits,
     uniqueToday: todayHashes.size,
     visits7d,
     unique7d: hashes7d.size,
     deviceBreakdown,
     topAuditoriums,
+    theaterClicks,
+    mobile3dOpens,
+    shareClicks,
     dailySeries,
-    recentVisits: visits.slice(0, 30),
+    recentVisits: pageVisits.slice(0, 30),
   };
 }
 
@@ -329,7 +353,10 @@ export async function getAdminOverview(): Promise<AdminOverview> {
         .gte("created_at", since14d)
         .order("created_at", { ascending: false })
         .limit(5000),
-      adminClient.from("page_visits").select("id", { count: "exact", head: true }),
+      adminClient
+        .from("page_visits")
+        .select("id", { count: "exact", head: true })
+        .not("path", "like", "/event/%"),
     ]);
 
     if (fbRes.error) throw fbRes.error;
@@ -358,11 +385,12 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       createdAt: String(r.created_at),
     }));
 
+    const pageVisitCount = visitRows.filter((v) => !v.path.startsWith("/event/")).length;
     return {
       storageMode: "supabase",
       missingServiceKey: false,
       usingDefaultPassword,
-      stats: buildStats(visitRows, totalCountRes.count ?? visitRows.length),
+      stats: buildStats(visitRows, totalCountRes.count ?? pageVisitCount),
       feedback: { items: feedbackItems, counts: countFeedback(feedbackItems) },
     };
   }

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_DEVICES = new Set<DeviceType>(["mobile", "tablet", "desktop"]);
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_PINGS = 25;
+const MAX_PINGS = 40;
 const rateMap = new Map<string, { count: number; resetAt: number }>();
 
 function getClientIp(req: NextRequest): string {

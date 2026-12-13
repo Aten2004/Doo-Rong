@@ -44,6 +44,9 @@ export interface AdminOverview {
     unique7d: number;
     deviceBreakdown: Record<DeviceType, number>;
     topAuditoriums: { code: string; count: number }[];
+    theaterClicks: { code: string; count: number }[];
+    mobile3dOpens: number;
+    shareClicks: number;
     dailySeries: DailyVisitPoint[];
     recentVisits: VisitRecord[];
   };
