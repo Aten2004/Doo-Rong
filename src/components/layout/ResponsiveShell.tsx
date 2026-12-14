@@ -803,7 +803,6 @@ export default function ResponsiveShell({ catalog }: Props) {
               resetSignal={resetSignal}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
-              lowPower
             />
           ) : (
             <CanvasSkeleton />
@@ -1241,7 +1240,6 @@ export default function ResponsiveShell({ catalog }: Props) {
               resetSignal={resetSignal}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
-              lowPower
             />
 
             {/* Collapsible Telemetry Overlay */}
