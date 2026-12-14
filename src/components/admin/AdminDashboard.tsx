@@ -416,6 +416,18 @@ export default function AdminDashboard({ initialAuthed }: Props) {
                     {(data?.stats.shareClicks ?? 0).toLocaleString()}
                   </div>
                 </div>
+                <div className="rounded-lg border border-metal bg-obsidian/60 px-2.5 py-2">
+                  <div className="text-[10px] text-zinc-400">ติดตั้งแอป (PWA)</div>
+                  <div className="tabular mt-0.5 font-mono text-sm font-bold text-gold">
+                    {(data?.stats.pwaInstalls ?? 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-metal bg-obsidian/60 px-2.5 py-2">
+                  <div className="text-[10px] text-zinc-400">เปิดผ่านแอป (PWA)</div>
+                  <div className="tabular mt-0.5 font-mono text-sm font-bold text-zinc-100">
+                    {(data?.stats.pwaOpens ?? 0).toLocaleString()}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

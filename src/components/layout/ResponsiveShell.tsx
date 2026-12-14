@@ -151,7 +151,7 @@ function markSessionKeyOnce(storageKey: string): boolean {
 
 function sendTrackEvent(
   eventPath: string,
-  auditoriumCode: string,
+  auditoriumCode: string | null,
   includeReferrer = false,
 ): void {
   const w = window.innerWidth;
@@ -490,6 +490,13 @@ export default function ResponsiveShell({ catalog }: Props) {
     if (markSessionKeyOnce("doorong_visited")) {
       sendTrackEvent("/", analyticsAudCode(initialBranchSlug, initialAudCode), true);
     }
+
+    const nav = navigator as Navigator & { standalone?: boolean };
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
+    if (isStandalone && markSessionKeyOnce("doorong_pwa_open")) {
+      sendTrackEvent("/event/pwa-open", null);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -594,7 +601,12 @@ export default function ResponsiveShell({ catalog }: Props) {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
-    const onInstalled = () => setInstallPrompt(null);
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      if (markSessionKeyOnce("doorong_pwa_installed")) {
+        sendTrackEvent("/event/pwa-install", null);
+      }
+    };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => {

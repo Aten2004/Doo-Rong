@@ -47,6 +47,8 @@ export interface AdminOverview {
     theaterClicks: { code: string; count: number }[];
     mobile3dOpens: number;
     shareClicks: number;
+    pwaInstalls: number;
+    pwaOpens: number;
     dailySeries: DailyVisitPoint[];
     recentVisits: VisitRecord[];
   };

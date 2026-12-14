@@ -284,6 +284,8 @@ function buildStats(rows: VisitRecord[], totalVisitsOverride?: number) {
   const theaterClickCounts = new Map<string, number>();
   let mobile3dOpens = 0;
   let shareClicks = 0;
+  let pwaInstalls = 0;
+  let pwaOpens = 0;
   for (const ev of rows) {
     if (ev.path === "/event/theater" && ev.auditoriumCode) {
       theaterClickCounts.set(ev.auditoriumCode, (theaterClickCounts.get(ev.auditoriumCode) ?? 0) + 1);
@@ -291,6 +293,10 @@ function buildStats(rows: VisitRecord[], totalVisitsOverride?: number) {
       mobile3dOpens++;
     } else if (ev.path === "/event/share") {
       shareClicks++;
+    } else if (ev.path === "/event/pwa-install") {
+      pwaInstalls++;
+    } else if (ev.path === "/event/pwa-open") {
+      pwaOpens++;
     }
   }
 
@@ -326,6 +332,8 @@ function buildStats(rows: VisitRecord[], totalVisitsOverride?: number) {
     theaterClicks,
     mobile3dOpens,
     shareClicks,
+    pwaInstalls,
+    pwaOpens,
     dailySeries,
     recentVisits: pageVisits.slice(0, 30),
   };
