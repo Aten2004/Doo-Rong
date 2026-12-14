@@ -17,6 +17,25 @@ import { buildSupabaseFetch, isSupabaseConfigured } from "@/lib/supabase";
 const LOCAL_STORE_PATH = path.join(process.cwd(), ".data", "local-store.json");
 const MAX_LOCAL_VISITS = 5000;
 const MAX_LOCAL_FEEDBACK = 1000;
+// Supabase PostgREST caps single-request responses at 1,000 rows by default.
+const SUPABASE_PAGE_SIZE = 1000;
+const MAX_ADMIN_SCAN_ROWS = 20_000;
+
+async function fetchPaginatedSupabaseRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+  maxRows = MAX_ADMIN_SCAN_ROWS,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let offset = 0; offset < maxRows; offset += SUPABASE_PAGE_SIZE) {
+    const to = Math.min(offset + SUPABASE_PAGE_SIZE - 1, maxRows - 1);
+    const { data, error } = await fetchPage(offset, to);
+    if (error) throw error;
+    const batch = data ?? [];
+    all.push(...batch);
+    if (batch.length < SUPABASE_PAGE_SIZE) break;
+  }
+  return all;
+}
 
 interface LocalStoreData {
   feedback: FeedbackItem[];
@@ -341,18 +360,32 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     }
 
     const since14d = new Date(Date.now() - 15 * 86_400_000).toISOString();
-    const [fbRes, visitsRes, totalCountRes] = await Promise.all([
+    const [fbRes, pageVisitsData, eventsData, totalCountRes] = await Promise.all([
       adminClient
         .from("feedback_messages")
         .select("id, category, auditorium_code, seat_code, rating, message, contact, user_agent, status, created_at")
         .order("created_at", { ascending: false })
         .limit(150),
-      adminClient
-        .from("page_visits")
-        .select("id, path, auditorium_code, device_type, referrer, visitor_hash, created_at")
-        .gte("created_at", since14d)
-        .order("created_at", { ascending: false })
-        .limit(5000),
+      fetchPaginatedSupabaseRows((from, to) =>
+        adminClient
+          .from("page_visits")
+          .select("id, path, auditorium_code, device_type, referrer, visitor_hash, created_at")
+          .gte("created_at", since14d)
+          .not("path", "like", "/event/%")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      ),
+      fetchPaginatedSupabaseRows((from, to) =>
+        adminClient
+          .from("page_visits")
+          .select("id, path, auditorium_code, created_at")
+          .gte("created_at", since14d)
+          .like("path", "/event/%")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      ),
       adminClient
         .from("page_visits")
         .select("id", { count: "exact", head: true })
@@ -360,7 +393,6 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     ]);
 
     if (fbRes.error) throw fbRes.error;
-    if (visitsRes.error) throw visitsRes.error;
 
     const feedbackItems: FeedbackItem[] = (fbRes.data ?? []).map((r) => ({
       id: String(r.id),
@@ -375,7 +407,7 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       createdAt: String(r.created_at),
     }));
 
-    const visitRows: VisitRecord[] = (visitsRes.data ?? []).map((r) => ({
+    const pageVisitRows: VisitRecord[] = pageVisitsData.map((r) => ({
       id: String(r.id),
       path: String(r.path),
       auditoriumCode: (r.auditorium_code as string | null) ?? null,
@@ -385,12 +417,21 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       createdAt: String(r.created_at),
     }));
 
-    const pageVisitCount = visitRows.filter((v) => !v.path.startsWith("/event/")).length;
+    const eventRows: VisitRecord[] = eventsData.map((r) => ({
+      id: String(r.id),
+      path: String(r.path),
+      auditoriumCode: (r.auditorium_code as string | null) ?? null,
+      deviceType: "desktop",
+      referrer: null,
+      visitorHash: null,
+      createdAt: String(r.created_at),
+    }));
+
     return {
       storageMode: "supabase",
       missingServiceKey: false,
       usingDefaultPassword,
-      stats: buildStats(visitRows, totalCountRes.count ?? pageVisitCount),
+      stats: buildStats([...pageVisitRows, ...eventRows], totalCountRes.count ?? pageVisitRows.length),
       feedback: { items: feedbackItems, counts: countFeedback(feedbackItems) },
     };
   }
