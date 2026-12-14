@@ -20,6 +20,7 @@ import type {
 export const SEED_IDS = {
   chain: "00000000-0000-4000-8000-000000000001",
   branch: "00000000-0000-4000-8000-000000000101",
+  branchSongkhla: "00000000-0000-4000-8000-000000000102",
   t04: "00000000-0000-4000-8000-000000001004",
   t07: "00000000-0000-4000-8000-000000001007",
   t08: "00000000-0000-4000-8000-000000001008",
@@ -29,6 +30,11 @@ export const SEED_IDS = {
   t15: "00000000-0000-4000-8000-000000001015",
   imax: "00000000-0000-4000-8000-000000001101",
   gls: "00000000-0000-4000-8000-000000001102",
+  sk01: "00000000-0000-4000-8000-000000002001",
+  sk02: "00000000-0000-4000-8000-000000002002",
+  sk03: "00000000-0000-4000-8000-000000002003",
+  sk04: "00000000-0000-4000-8000-000000002004",
+  sk05: "00000000-0000-4000-8000-000000002005",
 } as const;
 
 const BASE_ZONES: Partial<Record<ZoneType, ZoneInfo>> = {
@@ -406,6 +412,54 @@ const theaterGls: Auditorium = {
   },
 };
 
+// ── Branch 2: Songkhla Complex (Ref: Songkhla-01) — 5 Auditoriums × 259 Seats ──
+function makeSongkhlaTheater(id: string, num: number, format: "flat" | "scope"): Auditorium {
+  const code = `T0${num}`;
+  const isFlat = format === "flat";
+  return {
+    id,
+    branchId: SEED_IDS.branchSongkhla,
+    code,
+    displayName: isFlat
+      ? `Theater 0${num} (Ref: Flat Laser)`
+      : `Theater 0${num} (Ref: Scope)`,
+    screenType: "standard",
+    screenWidthM: isFlat ? 12.6 : 14.8,
+    screenHeightM: isFlat ? 6.8 : 6.2,
+    screenCurveRadiusM: null,
+    distanceToFirstRowM: 5.4,
+    rowPitchM: 1.08,
+    riserHeightM: 0.36,
+    glbModelUrl: null,
+    modelConfig: null,
+    seatLayout: {
+      aisleWidthM: 1.1,
+      sideAisleWidthM: 1.2,
+      screenBottomM: 1.05,
+      flatFrontRows: 1,
+      backSpaceM: 1.7,
+      idealFovDeg: isFlat ? 48 : 50,
+      soundSystem: "dolby-7.1",
+      zones: zonesWith(),
+      rows: [
+        ...rows("MLKJI", "normal", [20], { align: "left" }),
+        { label: "H", zone: "normal", blocks: [20], gapBeforeM: 1.4, align: "left" },
+        ...rows("GFEDC", "normal", [20], { align: "left" }),
+        { label: "B", zone: "honeymoon", blocks: [20], align: "left" },
+        { label: "A", zone: "honeymoon", blocks: [19], align: "left" },
+      ],
+    },
+  };
+}
+
+const songkhlaAuditoriums: Auditorium[] = [
+  makeSongkhlaTheater(SEED_IDS.sk01, 1, "flat"),
+  makeSongkhlaTheater(SEED_IDS.sk02, 2, "flat"),
+  makeSongkhlaTheater(SEED_IDS.sk03, 3, "scope"),
+  makeSongkhlaTheater(SEED_IDS.sk04, 4, "scope"),
+  makeSongkhlaTheater(SEED_IDS.sk05, 5, "scope"),
+];
+
 export const SEED_CATALOG: CinemaCatalog = {
   source: "seed",
   chain: {
@@ -434,6 +488,17 @@ export const SEED_CATALOG: CinemaCatalog = {
         theater14,
         theater15,
       ],
+    },
+    {
+      id: SEED_IDS.branchSongkhla,
+      chainId: SEED_IDS.chain,
+      slug: "songkhla-01",
+      displayName: "Songkhla Complex (Ref: Songkhla-01)", // TODO: Update branch name
+      locationArea: "Songkhla",
+      placeholderNote:
+        "Layout modeled on 5 reference 259-seat auditoriums (T01–T02 Flat, T03–T05 Scope).",
+      isActive: true,
+      auditoriums: songkhlaAuditoriums,
     },
   ],
 };

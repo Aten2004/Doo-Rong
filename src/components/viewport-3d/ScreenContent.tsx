@@ -6,8 +6,13 @@ import * as THREE from "three";
 import type { AspectRatio, ScreenContentMode } from "@/types/cinema";
 
 /** Plane bent around a vertical axis (arc length preserved), facing +Z. */
-export function createScreenGeometry(w: number, h: number, radius: number | null) {
-  const g = new THREE.PlaneGeometry(w, h, radius ? 96 : 1, 1);
+export function createScreenGeometry(
+  w: number,
+  h: number,
+  radius: number | null,
+  segments = 96,
+) {
+  const g = new THREE.PlaneGeometry(w, h, radius ? segments : 1, 1);
   if (radius) {
     const p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
@@ -35,8 +40,9 @@ const fragment = /* glsl */ `
   varying vec2 vUv;
   uniform float uTime;
   uniform float uMode;          // 0 = movie, 1 = test pattern
-  uniform float uContentAspect; // 2.39 / 1.85
+  uniform float uContentAspect; // 2.39 / 1.90 / 1.85
   uniform float uScreenAspect;  // physical screen W/H
+  uniform float uQuality;       // 1.0 = full desktop, 0.0 = lightweight mobile
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -85,6 +91,24 @@ const fragment = /* glsl */ `
     sky *= 1.0 - dot(q, q) * 0.9;
     sky += (hash(uv * 900.0 + fract(t)) - 0.5) * 0.04;
     sky *= 0.96 + 0.04 * sin(t * 47.0);
+    return sky;
+  }
+
+  // Lightweight GPU-friendly movie shader for mobile GPUs (avoids multi-octave FBM noise)
+  vec3 movieFast(vec2 uv, float aspect) {
+    float t = uTime;
+    vec2 p = vec2(uv.x * aspect, uv.y);
+    float pan = t * 0.02;
+    vec3 sky = mix(vec3(1.0, 0.55, 0.22), vec3(0.10, 0.08, 0.28), smoothstep(0.15, 0.95, uv.y));
+    vec2 sp = vec2(aspect * 0.62 + sin(t * 0.03) * 0.04, 0.36 + sin(t * 0.05) * 0.012);
+    float d = length(p - sp);
+    sky += vec3(1.0, 0.75, 0.4) * (smoothstep(0.075, 0.07, d) * 1.35 + exp(-d * 6.5) * 0.55);
+    float m1 = 0.26 + 0.045 * sin((p.x + pan) * 2.4) + 0.02 * cos((p.x + pan) * 5.1);
+    sky = mix(sky, vec3(0.26, 0.14, 0.25), step(uv.y, m1));
+    float m2 = 0.17 + 0.03 * sin((p.x + pan * 1.8) * 3.7);
+    sky = mix(sky, vec3(0.10, 0.06, 0.12), step(uv.y, m2));
+    vec2 q = uv - 0.5;
+    sky *= 1.0 - dot(q, q) * 0.85;
     return sky;
   }
 
@@ -140,7 +164,9 @@ const fragment = /* glsl */ `
       gl_FragColor = vec4(vec3(mix(0.028, 0.08, rim)), 1.0);
       return;
     }
-    vec3 col = uMode < 0.5 ? movie(cuv, uContentAspect) : testPattern(cuv, uContentAspect);
+    vec3 col = uMode < 0.5
+      ? (uQuality < 0.5 ? movieFast(cuv, uContentAspect) : movie(cuv, uContentAspect))
+      : testPattern(cuv, uContentAspect);
     gl_FragColor = vec4(col * 1.15, 1.0);
   }
 `;
@@ -152,11 +178,23 @@ interface Props {
   bottomY: number;
   aspect: AspectRatio;
   mode: ScreenContentMode;
+  lowPower?: boolean;
 }
 
 /** The projected image: curved/flat screen surface with procedural content. */
-export default function ScreenContent({ width, height, curveRadius, bottomY, aspect, mode }: Props) {
-  const geom = useMemo(() => createScreenGeometry(width, height, curveRadius), [width, height, curveRadius]);
+export default function ScreenContent({
+  width,
+  height,
+  curveRadius,
+  bottomY,
+  aspect,
+  mode,
+  lowPower = false,
+}: Props) {
+  const geom = useMemo(
+    () => createScreenGeometry(width, height, curveRadius, lowPower ? 32 : 96),
+    [width, height, curveRadius, lowPower],
+  );
   const mat = useRef<THREE.ShaderMaterial>(null);
   const initialUniforms = useMemo(
     () => ({
@@ -164,6 +202,7 @@ export default function ScreenContent({ width, height, curveRadius, bottomY, asp
       uMode: { value: mode === "test" ? 1 : 0 },
       uContentAspect: { value: parseFloat(aspect) },
       uScreenAspect: { value: width / height },
+      uQuality: { value: lowPower ? 0 : 1 },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -176,13 +215,14 @@ export default function ScreenContent({ width, height, curveRadius, bottomY, asp
     u.uMode.value = mode === "test" ? 1 : 0;
     u.uContentAspect.value = parseFloat(aspect);
     u.uScreenAspect.value = width / height;
-  }, [mode, aspect, width, height]);
+    u.uQuality.value = lowPower ? 0 : 1;
+  }, [mode, aspect, width, height, lowPower]);
 
   useEffect(() => () => geom.dispose(), [geom]);
 
   useFrame((_, dt) => {
     const u = mat.current?.uniforms;
-    if (u) u.uTime.value += dt;
+    if (u) u.uTime.value += lowPower ? dt * 0.6 : dt;
   });
 
   return (

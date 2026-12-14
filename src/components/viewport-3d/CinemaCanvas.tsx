@@ -33,6 +33,7 @@ interface Props {
   resetSignal: number;
   onGlbStatus?: (s: "loading" | "ready" | "error") => void;
   onHeadTurnChange?: (turned: boolean) => void;
+  lowPower?: boolean;
   className?: string;
 }
 
@@ -52,6 +53,7 @@ export default function CinemaCanvas({
   resetSignal,
   onGlbStatus,
   onHeadTurnChange,
+  lowPower = false,
   className,
 }: Props) {
   const headTargetRef = useRef({ yaw: 0, pitch: 0 });
@@ -165,11 +167,11 @@ export default function CinemaCanvas({
     >
       <Canvas
         key={canvasKey}
-        dpr={[1, 1.75]}
+        dpr={lowPower ? 1 : [1, 1.75]}
         camera={{ fov: settings.fovDeg, near: 0.08, far: 120 }}
         gl={{
-          antialias: true,
-          powerPreference: "high-performance",
+          antialias: !lowPower,
+          powerPreference: lowPower ? "default" : "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.08,
         }}
@@ -198,7 +200,7 @@ export default function CinemaCanvas({
         {/* Ambient & screen-spill theater lighting (+30% ambient light for Kids Cinema) */}
         <ambientLight intensity={isKids ? 0.28 : 0.16} color={isKids ? "#cfd8ec" : "#a9b8d8"} />
         <hemisphereLight args={[isKids ? "#3e4869" : "#2d3550", isKids ? "#231920" : "#171014", isKids ? 0.54 : 0.38]} />
-        <ScreenSpillLight screenCenter={room.screenCenter} roomDepth={room.depthM} mode={settings.screenMode} />
+        <ScreenSpillLight screenCenter={room.screenCenter} roomDepth={room.depthM} mode={settings.screenMode} lowPower={lowPower} />
         <directionalLight position={[0, room.ceilingM, room.depthM]} intensity={isKids ? 0.32 : 0.22} color="#ffcf96" />
 
         {/* Auditorium geometry: procedural or drop-in Blender .glb */}
@@ -220,6 +222,7 @@ export default function CinemaCanvas({
           bottomY={aud.seatLayout.screenBottomM}
           aspect={settings.aspect}
           mode={settings.screenMode}
+          lowPower={lowPower}
         />
 
         {settings.frontRowMode !== "empty" &&
@@ -340,10 +343,12 @@ function ScreenSpillLight({
   screenCenter,
   roomDepth,
   mode,
+  lowPower = false,
 }: {
   screenCenter: Vec3;
   roomDepth: number;
   mode: ScreenContentMode;
+  lowPower?: boolean;
 }) {
   const lightRef = useRef<THREE.PointLight>(null);
 
@@ -351,6 +356,8 @@ function ScreenSpillLight({
     if (!lightRef.current) return;
     if (mode === "test") {
       lightRef.current.intensity = 2.6;
+    } else if (lowPower) {
+      lightRef.current.intensity = 2.3;
     } else {
       const t = clock.elapsedTime;
       lightRef.current.intensity = 2.3 + Math.sin(t * 1.4) * 0.2 + Math.sin(t * 3.7) * 0.08;

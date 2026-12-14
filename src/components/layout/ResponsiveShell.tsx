@@ -20,6 +20,7 @@ import {
   buildRoom,
   buildSeats,
   buildSpeakers,
+  isKidsAuditorium,
   resolveScreenFormat,
   resolveSoundSystem,
   soundSystemLabel,
@@ -173,6 +174,13 @@ function sendTrackEvent(
   }
 }
 
+function analyticsAudCode(branchSlug: string, audCode: string): string {
+  if (branchSlug === "rangsit-01") return audCode;
+  if (branchSlug === "songkhla-01") return `SK:${audCode}`;
+  const prefix = branchSlug.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
+  return prefix ? `${prefix}:${audCode}` : audCode;
+}
+
 interface Props {
   catalog: CinemaCatalog;
 }
@@ -205,7 +213,7 @@ export default function ResponsiveShell({ catalog }: Props) {
   const theaterBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const shareTimerRef = useRef<number | null>(null);
   const urlReadyRef = useRef(false);
-  const pendingDeepLinkRef = useRef<{ theater?: string; seat?: string } | null>(null);
+  const pendingDeepLinkRef = useRef<{ branch?: string; theater?: string; seat?: string } | null>(null);
 
   // Derived room, seats, speakers (cached per Auditorium instance)
   const { room, seats, speakers } = useMemo(() => getDerivedTheater(aud), [aud]);
@@ -240,7 +248,7 @@ export default function ResponsiveShell({ catalog }: Props) {
     });
   }, [aud.id]);
 
-  // When switching auditorium or branch, jump to its Golden Sweet Spot
+  // When switching auditorium within the active branch, jump to its Golden Sweet Spot
   const switchAuditorium = useCallback(
     (nextAudId: string) => {
       if (nextAudId === aud.id) return;
@@ -248,8 +256,8 @@ export default function ResponsiveShell({ catalog }: Props) {
       setGlbStatus(null);
       const nextAud = branch.auditoriums.find((a) => a.id === nextAudId);
       if (nextAud) {
-        if (markSessionKeyOnce(`doorong_th_${nextAud.code}`)) {
-          sendTrackEvent("/event/theater", nextAud.code);
+        if (markSessionKeyOnce(`doorong_th_${branch.slug}_${nextAud.id}`)) {
+          sendTrackEvent("/event/theater", analyticsAudCode(branch.slug, nextAud.code));
         }
         setSettings((prev) => ({
           ...prev,
@@ -269,7 +277,40 @@ export default function ResponsiveShell({ catalog }: Props) {
         setSelectedCode(top.code);
       }
     },
-    [aud.id, branch.auditoriums, settings.viewerHeightCm],
+    [aud.id, branch.slug, branch.auditoriums, settings.viewerHeightCm],
+  );
+
+  // Switch branch safely (avoids stale branch closure) and select its first auditorium's best seat
+  const switchBranch = useCallback(
+    (nextBranchIdx: number) => {
+      const nextBranch = catalog.branches[nextBranchIdx];
+      if (!nextBranch) return;
+      setBranchIdx(nextBranchIdx);
+      const firstAud = nextBranch.auditoriums[0];
+      if (!firstAud) return;
+      setAudId(firstAud.id);
+      setGlbStatus(null);
+      if (markSessionKeyOnce(`doorong_th_${nextBranch.slug}_${firstAud.id}`)) {
+        sendTrackEvent("/event/theater", analyticsAudCode(nextBranch.slug, firstAud.code));
+      }
+      setSettings((prev) => ({
+        ...prev,
+        aspect: resolveScreenFormat(firstAud).aspect,
+      }));
+      const { room: nr, seats: ns, speakers: nsp } = getDerivedTheater(firstAud);
+      const sc = scoreAllSeats(firstAud, nr, nsp, ns, settings.viewerHeightCm);
+      let top = ns[0];
+      let max = -1;
+      for (const s of ns) {
+        const val = sc.get(s.code)?.overallScore ?? 0;
+        if (val > max) {
+          max = val;
+          top = s;
+        }
+      }
+      setSelectedCode(top.code);
+    },
+    [catalog.branches, settings.viewerHeightCm],
   );
 
   const selectedSeat = useMemo(
@@ -360,18 +401,31 @@ export default function ResponsiveShell({ catalog }: Props) {
     [seats, selectedSeat.rowIndex, selectedSeat.position],
   );
 
-  // Hydrate deep-link (?theater=...&seat=...&view=3d) and record 1 visit ping per session
+  // Hydrate deep-link (?branch=...&theater=...&seat=...&view=3d) and record 1 visit ping per session
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const reqBranch = (params.get("branch") ?? params.get("b"))?.trim().toLowerCase();
     const reqTheater = (params.get("theater") ?? params.get("t"))?.trim().toUpperCase();
     const reqSeat = (params.get("seat") ?? params.get("s"))?.trim().toUpperCase();
     const reqView = params.get("view")?.trim().toLowerCase();
 
+    let initialBranchSlug = branch.slug;
     let initialAudCode = aud.code;
     let targetAud: Auditorium | undefined;
     let targetBranchIdx = 0;
 
-    if (reqTheater) {
+    if (reqBranch) {
+      const bIdx = catalog.branches.findIndex((b) => b.slug.toLowerCase() === reqBranch);
+      if (bIdx >= 0) {
+        targetBranchIdx = bIdx;
+        const b = catalog.branches[bIdx];
+        targetAud = reqTheater
+          ? b.auditoriums.find((a) => a.code.toUpperCase() === reqTheater) ?? b.auditoriums[0]
+          : b.auditoriums[0];
+      }
+    }
+
+    if (!targetAud && reqTheater) {
       for (let bIdx = 0; bIdx < catalog.branches.length; bIdx++) {
         const match = catalog.branches[bIdx].auditoriums.find(
           (a) => a.code.toUpperCase() === reqTheater,
@@ -385,6 +439,8 @@ export default function ResponsiveShell({ catalog }: Props) {
     }
 
     if (targetAud) {
+      const resolvedBranch = catalog.branches[targetBranchIdx];
+      initialBranchSlug = resolvedBranch.slug;
       initialAudCode = targetAud.code;
       const { room: tr, seats: ts, speakers: tsp } = getDerivedTheater(targetAud);
       const matchedSeat = reqSeat
@@ -406,6 +462,7 @@ export default function ResponsiveShell({ catalog }: Props) {
       }
 
       pendingDeepLinkRef.current = {
+        branch: resolvedBranch.slug,
         theater: targetAud.code,
         seat: resolvedSeat.code,
       };
@@ -431,30 +488,33 @@ export default function ResponsiveShell({ catalog }: Props) {
     urlReadyRef.current = true;
 
     if (markSessionKeyOnce("doorong_visited")) {
-      sendTrackEvent("/", initialAudCode, true);
+      sendTrackEvent("/", analyticsAudCode(initialBranchSlug, initialAudCode), true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep shareable ?theater=...&seat=... URL in sync
+  // Keep shareable ?branch=...&theater=...&seat=... URL in sync
   useEffect(() => {
     if (!urlReadyRef.current) return;
     const pending = pendingDeepLinkRef.current;
     if (pending) {
+      const branchReady = !pending.branch || pending.branch === branch.slug;
       const theaterReady = !pending.theater || pending.theater === aud.code;
       const seatReady = !pending.seat || pending.seat === selectedSeat.code;
-      if (!theaterReady || !seatReady) return;
+      if (!branchReady || !theaterReady || !seatReady) return;
       pendingDeepLinkRef.current = null;
     }
     try {
-      const nextQuery = `?theater=${encodeURIComponent(aud.code)}&seat=${encodeURIComponent(selectedSeat.code)}`;
+      const branchPart =
+        catalog.branches.length > 1 ? `branch=${encodeURIComponent(branch.slug)}&` : "";
+      const nextQuery = `?${branchPart}theater=${encodeURIComponent(aud.code)}&seat=${encodeURIComponent(selectedSeat.code)}`;
       if (window.location.search !== nextQuery) {
         window.history.replaceState(null, "", nextQuery);
       }
     } catch {
       // ignore history errors in sandboxed webviews
     }
-  }, [aud.code, selectedSeat.code]);
+  }, [catalog.branches.length, branch.slug, aud.code, selectedSeat.code]);
 
   useEffect(() => {
     return () => {
@@ -464,21 +524,27 @@ export default function ResponsiveShell({ catalog }: Props) {
 
   const openMobile3D = useCallback(() => {
     setMobile3DOpen(true);
-    if (markSessionKeyOnce(`doorong_3d_${aud.code}`)) {
-      sendTrackEvent("/event/3d", aud.code);
+    if (markSessionKeyOnce(`doorong_3d_${branch.slug}_${aud.id}`)) {
+      sendTrackEvent("/event/3d", analyticsAudCode(branch.slug, aud.code));
     }
-  }, [aud.code]);
+  }, [branch.slug, aud.id, aud.code]);
 
   const handleShareSeat = useCallback(async () => {
-    const url = `${window.location.origin}/?theater=${encodeURIComponent(aud.code)}&seat=${encodeURIComponent(selectedSeat.code)}`;
-    const label = `${SITE.nameTh} — ${aud.code} ที่นั่ง ${selectedSeat.code}`;
+    const branchPart =
+      catalog.branches.length > 1 ? `branch=${encodeURIComponent(branch.slug)}&` : "";
+    const url = `${window.location.origin}/?${branchPart}theater=${encodeURIComponent(aud.code)}&seat=${encodeURIComponent(selectedSeat.code)}`;
+    const branchTitle =
+      catalog.branches.length > 1
+        ? `${branch.displayName.replace(/\s*\(Ref:[^)]*\)/i, "")} `
+        : "";
+    const label = `${SITE.nameTh} — ${branchTitle}${aud.code} ที่นั่ง ${selectedSeat.code}`;
     let mode: "shared" | "copied" = "copied";
 
     if (window.innerWidth < 1024 && typeof navigator.share === "function") {
       try {
         await navigator.share({
           title: label,
-          text: `ดูมุมมอง 3D จากที่นั่ง ${selectedSeat.code} (${aud.code}) บน${SITE.nameTh}`,
+          text: `ดูมุมมอง 3D จากที่นั่ง ${selectedSeat.code} (${branchTitle}${aud.code}) บน${SITE.nameTh}`,
           url,
         });
         mode = "shared";
@@ -518,10 +584,10 @@ export default function ResponsiveShell({ catalog }: Props) {
     if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
     shareTimerRef.current = window.setTimeout(() => setShareFeedback("idle"), 2200);
 
-    if (markSessionKeyOnce(`doorong_sh_${aud.code}_${selectedSeat.code}`)) {
-      sendTrackEvent("/event/share", aud.code);
+    if (markSessionKeyOnce(`doorong_sh_${branch.slug}_${aud.id}_${selectedSeat.code}`)) {
+      sendTrackEvent("/event/share", analyticsAudCode(branch.slug, aud.code));
     }
-  }, [aud.code, selectedSeat.code]);
+  }, [catalog.branches.length, branch.slug, branch.displayName, aud.id, aud.code, selectedSeat.code]);
 
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
@@ -598,19 +664,14 @@ export default function ResponsiveShell({ catalog }: Props) {
                 {SITE.version}
               </span>
             </div>
-            <div className="truncate text-[11px] text-zinc-400">
-              {catalog.chain.displayName} ·{" "}
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+              <span className="truncate">{catalog.chain.displayName} ·</span>
               {catalog.branches.length > 1 ? (
                 <select
                   aria-label="เลือกสาขา"
                   value={branchIdx}
-                  onChange={(e) => {
-                    const idx = Number(e.target.value);
-                    setBranchIdx(idx);
-                    const firstAud = catalog.branches[idx]?.auditoriums[0];
-                    if (firstAud) switchAuditorium(firstAud.id);
-                  }}
-                  className="rounded border border-metal bg-panel px-1.5 py-0.5 text-[11px] text-zinc-200"
+                  onChange={(e) => switchBranch(Number(e.target.value))}
+                  className="max-w-[230px] rounded-md border border-gold/40 bg-panel px-2 py-0.5 text-[11px] font-medium text-zinc-100 focus:border-gold focus:outline-none sm:max-w-none"
                 >
                   {catalog.branches.map((b, i) => (
                     <option key={b.id} value={i}>
@@ -619,7 +680,7 @@ export default function ResponsiveShell({ catalog }: Props) {
                   ))}
                 </select>
               ) : (
-                <span>{branch.displayName}</span>
+                <span className="truncate">{branch.displayName}</span>
               )}
             </div>
           </div>
@@ -688,11 +749,15 @@ export default function ResponsiveShell({ catalog }: Props) {
                 ? "Laser"
                 : a.code === "GLS"
                   ? "Giant"
-                  : a.code === "T09"
+                  : isKidsAuditorium(a)
                     ? "โรง 09 · Kids"
-                    : a.displayName
-                        .replace(/\s*\(Ref:[^)]*\)/i, "")
-                        .replace(/^Theater\s*/i, "โรง ");
+                    : /flat/i.test(a.displayName)
+                      ? `${a.displayName.replace(/\s*\([^)]*\)/g, "").replace(/^Theater\s*/i, "โรง ")} · Flat`
+                      : /scope/i.test(a.displayName)
+                        ? `${a.displayName.replace(/\s*\([^)]*\)/g, "").replace(/^Theater\s*/i, "โรง ")} · Scope`
+                        : a.displayName
+                            .replace(/\s*\(Ref:[^)]*\)/i, "")
+                            .replace(/^Theater\s*/i, "โรง ");
             return (
               <button
                 key={a.id}
@@ -738,6 +803,7 @@ export default function ResponsiveShell({ catalog }: Props) {
               resetSignal={resetSignal}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
+              lowPower
             />
           ) : (
             <CanvasSkeleton />
@@ -1175,6 +1241,7 @@ export default function ResponsiveShell({ catalog }: Props) {
               resetSignal={resetSignal}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
+              lowPower
             />
 
             {/* Collapsible Telemetry Overlay */}
@@ -1323,7 +1390,7 @@ export default function ResponsiveShell({ catalog }: Props) {
       <FeedbackModal
         open={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
-        auditoriumCode={aud.code}
+        auditoriumCode={analyticsAudCode(branch.slug, aud.code)}
         seatCode={selectedSeat.code}
       />
     </div>
