@@ -4,15 +4,17 @@
  */
 export const SITE = {
   name: "DOO RONG",
+  brandShort: "DooRong",
   nameTh: "ดูโรง",
+  url: (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://doorong.vercel.app").replace(/\/+$/, ""),
   tagline: "ลองนั่งก่อนจอง — จำลองมุมมองจากที่นั่งจริงแบบ 3D",
   taglineEn: "Preview your real cinema seat view in 3D before you book.",
   // SemVer (Major.Minor.Patch):
   //   - Major: เปิดตัวเวอร์ชันใหญ่ / เปลี่ยนระบบหลัก
   //   - Minor: เพิ่มฟีเจอร์ใหม่ (เช่น PWA, แชร์ลิงก์, เพิ่มสาขา)
   //   - Patch: แก้บั๊ก / ปรับละเอียด
-  version: "v0.4.3",
-  revisionNote: "อัปเดต 14/12/2569 (#7)",
+  version: "v0.4.4",
+  revisionNote: "อัปเดต 14/12/2569 (#8)",
 } as const;
 
 export const FEATURES = {
