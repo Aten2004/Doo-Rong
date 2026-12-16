@@ -8,10 +8,9 @@ import { IconCheck, IconSparkles, IconX } from "@/components/ui/Icons";
 interface Props {
   open: boolean;
   onClose: () => void;
-  onOpenStatus: () => void;
 }
 
-export default function WhatsNewModal({ open, onClose, onOpenStatus }: Props) {
+export default function WhatsNewModal({ open, onClose }: Props) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -73,17 +72,7 @@ export default function WhatsNewModal({ open, onClose, onOpenStatus }: Props) {
           ))}
         </ul>
 
-        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenStatus();
-            }}
-            className="btn-ghost w-full justify-center py-2 text-xs sm:w-auto"
-          >
-            ดูสถานะเว็บและประวัติทั้งหมด
-          </button>
+        <div className="mt-4 flex justify-end">
           <button
             type="button"
             onClick={onClose}

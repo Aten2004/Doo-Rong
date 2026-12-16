@@ -13,8 +13,8 @@ export const SITE = {
   //   - Major: เปิดตัวเวอร์ชันใหญ่ / เปลี่ยนระบบหลัก
   //   - Minor: เพิ่มฟีเจอร์ใหม่ (เช่น PWA, แชร์ลิงก์, เพิ่มสาขา)
   //   - Patch: แก้บั๊ก / ปรับละเอียด
-  version: "v0.5.0",
-  revisionNote: "อัปเดต 16/12/2569 (#1)",
+  version: "v0.5.1",
+  revisionNote: "อัปเดต 16/12/2569 (#2)",
 } as const;
 
 export const FEATURES = {

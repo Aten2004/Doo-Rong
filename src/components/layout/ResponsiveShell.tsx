@@ -37,7 +37,6 @@ import SimulatorControls from "@/components/hud/SimulatorControls";
 import TelemetryPanel from "@/components/hud/TelemetryPanel";
 import FeedbackModal from "@/components/feedback/FeedbackModal";
 import BranchVoteModal from "@/components/modals/BranchVoteModal";
-import StatusChangelogModal from "@/components/modals/StatusChangelogModal";
 import WhatsNewModal from "@/components/modals/WhatsNewModal";
 import PwaInstallBanner from "@/components/pwa/PwaInstallBanner";
 import {
@@ -217,10 +216,8 @@ export default function ResponsiveShell({ catalog }: Props) {
   const [compareCode, setCompareCode] = useState<string | null>(null);
   const [mobile3DOpen, setMobile3DOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [statusOpen, setStatusOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [branchVoteOpen, setBranchVoteOpen] = useState(false);
-  const [hasUnseenUpdate, setHasUnseenUpdate] = useState(false);
   const [showHud, setShowHud] = useState(true);
   const [showControlsDrawer, setShowControlsDrawer] = useState(false);
   const [headTurned, setHeadTurned] = useState(false);
@@ -560,7 +557,6 @@ export default function ResponsiveShell({ catalog }: Props) {
       const seen = localStorage.getItem("doorong_seen_version");
       const hadPriorUse = Boolean(localStorage.getItem("doorong_pwa_dismissed_at"));
       if ((seen && seen !== SITE.version) || (!seen && hadPriorUse)) {
-        setHasUnseenUpdate(true);
         setWhatsNewOpen(true);
       } else if (!seen) {
         localStorage.setItem("doorong_seen_version", SITE.version);
@@ -668,7 +664,6 @@ export default function ResponsiveShell({ catalog }: Props) {
   }, [catalog.branches.length, branch.slug, branch.displayName, aud.id, aud.code, selectedSeat.code]);
 
   const markVersionSeen = useCallback(() => {
-    setHasUnseenUpdate(false);
     try {
       localStorage.setItem("doorong_seen_version", SITE.version);
     } catch {
@@ -806,21 +801,12 @@ export default function ResponsiveShell({ catalog }: Props) {
               <span className="text-base font-bold tracking-wide text-gold">
                 {SITE.nameTh}
               </span>
-              <button
-                type="button"
-                onClick={() => setStatusOpen(true)}
-                title={`เวอร์ชัน ${SITE.version} · ${SITE.revisionNote} (คลิกดูสถานะเว็บและอัปเดตล่าสุด)`}
-                className="tabular inline-flex items-center gap-1.5 rounded-full border border-metal bg-obsidian/80 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-300 transition hover:border-gold/60 hover:text-zinc-100"
+              <span
+                title={`เวอร์ชัน ${SITE.version} · ${SITE.revisionNote}`}
+                className="tabular rounded-full border border-metal bg-obsidian/80 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-400"
               >
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>{SITE.version}</span>
-                <span className="hidden font-sans text-[10px] text-zinc-400 sm:inline">
-                  สถานะ/อัปเดต
-                </span>
-                {hasUnseenUpdate && (
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold" aria-label="มีอัปเดตใหม่" />
-                )}
-              </button>
+                {SITE.version}
+              </span>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
               <span className="truncate">{catalog.chain.displayName} ·</span>
@@ -1683,14 +1669,6 @@ export default function ResponsiveShell({ catalog }: Props) {
         open={whatsNewOpen}
         onClose={() => {
           setWhatsNewOpen(false);
-          markVersionSeen();
-        }}
-        onOpenStatus={() => setStatusOpen(true)}
-      />
-      <StatusChangelogModal
-        open={statusOpen}
-        onClose={() => {
-          setStatusOpen(false);
           markVersionSeen();
         }}
       />

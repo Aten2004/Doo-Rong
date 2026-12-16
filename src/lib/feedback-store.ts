@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { unstable_cache } from "next/cache";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   AdminOverview,
@@ -488,32 +487,4 @@ export async function deleteFeedback(id: string): Promise<void> {
   const local = await readLocalStore();
   local.feedback = local.feedback.filter((f) => f.id !== id);
   await writeLocalStore(local);
-}
-
-const getCachedSupabaseVisitCount = unstable_cache(
-  async (): Promise<number> => {
-    const client = getServiceRoleClient() ?? getAnonWriteClient();
-    if (!client) return 0;
-    try {
-      const { count, error } = await client
-        .from("page_visits")
-        .select("id", { count: "exact", head: true })
-        .not("path", "like", "/event/%");
-      if (error) return 0;
-      return count ?? 0;
-    } catch {
-      return 0;
-    }
-  },
-  ["public-total-visits-v1"],
-  { revalidate: 300 },
-);
-
-/** Privacy-safe cumulative visitor count for the public status modal (cached 5 min). */
-export async function getPublicTotalVisits(): Promise<number> {
-  if (isSupabaseConfigured()) {
-    return getCachedSupabaseVisitCount();
-  }
-  const local = await readLocalStore();
-  return local.visits.filter((v) => !v.path.startsWith("/event/")).length;
 }
