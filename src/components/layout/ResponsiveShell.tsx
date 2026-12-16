@@ -1377,7 +1377,11 @@ export default function ResponsiveShell({ catalog }: Props) {
                 className="btn-gold min-h-[48px] flex-1 text-sm"
               >
                 <IconCube3D className="h-4 w-4" />
-                <span>ดูมุมมอง 3D จากที่นั่งนี้</span>
+                <span>
+                  {compareSeat && compareSeat.code !== selectedSeat.code
+                    ? `ดู 3D เทียบ ${compareSeat.code} / ${selectedSeat.code}`
+                    : "ดูมุมมอง 3D จากที่นั่งนี้"}
+                </span>
               </button>
               <button
                 type="button"
@@ -1510,10 +1514,10 @@ export default function ResponsiveShell({ catalog }: Props) {
               captureRef={mobileCaptureRef}
             />
 
-            {/* Collapsible Telemetry Overlay */}
-            {showHud && (
+            {/* Collapsible Telemetry + 2-Seat Compare Overlay */}
+            {showHud ? (
               <div className="pointer-events-none absolute inset-x-2 top-2 z-10">
-                <div className="pointer-events-auto">
+                <div className="pointer-events-auto max-h-[58dvh] space-y-1.5 overflow-y-auto scrollbar-thin">
                   <TelemetryPanel
                     seat={selectedSeat}
                     aud={aud}
@@ -1526,8 +1530,51 @@ export default function ResponsiveShell({ catalog }: Props) {
                       />
                     }
                   />
+                  {compareSeat && compareTelemetry ? (
+                    <SeatCompareBar
+                      seatA={compareSeat}
+                      telA={compareTelemetry}
+                      seatB={selectedSeat}
+                      telB={telemetry}
+                      onSwap={swapCompareSeats}
+                      onClose={() => setCompareCode(null)}
+                      className="panel rounded-xl border border-metal"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={toggleCompareMode}
+                      className="panel flex w-full items-center justify-between gap-2 px-3 py-1.5 text-[11px] text-zinc-300 hover:border-sky-400/60 hover:text-sky-200"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <IconCompare className="h-3.5 w-3.5 text-sky-400" />
+                        <span>ล็อกที่นั่ง {selectedSeat.code} (A) เพื่อเทียบกับที่นั่งอื่น</span>
+                      </span>
+                      <span className="font-medium text-sky-300">เทียบ</span>
+                    </button>
+                  )}
                 </div>
               </div>
+            ) : (
+              compareSeat &&
+              compareSeat.code !== selectedSeat.code && (
+                <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={swapCompareSeats}
+                    className="pointer-events-auto panel inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-charcoal/90 px-3 py-1 text-[11px] font-medium text-zinc-100"
+                    title="แตะเพื่อสลับดูมุมมอง 3D ระหว่าง A และ B"
+                  >
+                    <IconCompare className="h-3.5 w-3.5 text-sky-300" />
+                    <span className="tabular font-mono">
+                      <span className="text-sky-300">A {compareSeat.code}</span>
+                      {" ↔ "}
+                      <span className="text-gold">B {selectedSeat.code}</span>
+                    </span>
+                    <span className="text-[10px] text-zinc-400">สลับ</span>
+                  </button>
+                </div>
+              )
             )}
 
             {/* Floating Row / Seat Switcher + Reset View */}
