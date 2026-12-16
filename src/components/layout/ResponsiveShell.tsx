@@ -10,6 +10,7 @@ import type {
   Seat,
   SimulatorSettings,
 } from "@/types/cinema";
+import { LATEST_RELEASE } from "@/config/changelog";
 import { FEATURES, SITE, VIEWER_HEIGHT_PRESETS } from "@/config/site";
 import {
   computeTelemetry,
@@ -556,10 +557,10 @@ export default function ResponsiveShell({ catalog }: Props) {
     try {
       const seen = localStorage.getItem("doorong_seen_version");
       const hadPriorUse = Boolean(localStorage.getItem("doorong_pwa_dismissed_at"));
-      if ((seen && seen !== SITE.version) || (!seen && hadPriorUse)) {
+      if ((seen && seen !== LATEST_RELEASE.version) || (!seen && hadPriorUse)) {
         setWhatsNewOpen(true);
       } else if (!seen) {
-        localStorage.setItem("doorong_seen_version", SITE.version);
+        localStorage.setItem("doorong_seen_version", LATEST_RELEASE.version);
       }
     } catch {
       // ignore storage errors in private / in-app browsers
@@ -665,7 +666,7 @@ export default function ResponsiveShell({ catalog }: Props) {
 
   const markVersionSeen = useCallback(() => {
     try {
-      localStorage.setItem("doorong_seen_version", SITE.version);
+      localStorage.setItem("doorong_seen_version", LATEST_RELEASE.version);
     } catch {
       // ignore storage errors
     }
@@ -795,9 +796,10 @@ export default function ResponsiveShell({ catalog }: Props) {
       <PwaInstallBanner installPrompt={installPrompt} onInstall={handleInstallPwa} />
       {/* ── Top App Bar + 9-Theater Scrollable Strip ───────────────────────── */}
       <header className="flex shrink-0 flex-col border-b border-metal bg-charcoal/95">
-        <div className="flex items-center justify-between gap-2 px-3 py-2 lg:px-5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+        <div className="px-3 py-2 lg:px-5">
+          {/* Row 1: Brand + Version & Quick Actions */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <span className="text-base font-bold tracking-wide text-gold">
                 {SITE.nameTh}
               </span>
@@ -808,85 +810,89 @@ export default function ResponsiveShell({ catalog }: Props) {
                 {SITE.version}
               </span>
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-              <span className="truncate">{catalog.chain.displayName} ·</span>
-              {catalog.branches.length > 1 ? (
-                <select
-                  aria-label="เลือกสาขา"
-                  value={branchIdx}
-                  onChange={(e) => switchBranch(Number(e.target.value))}
-                  className="max-w-[185px] rounded-md border border-gold/40 bg-panel px-2 py-0.5 text-[11px] font-medium text-zinc-100 focus:border-gold focus:outline-none sm:max-w-none"
-                >
-                  {catalog.branches.map((b, i) => (
-                    <option key={b.id} value={i}>
-                      {b.displayName}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="truncate">{branch.displayName}</span>
-              )}
+
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
-                onClick={() => setBranchVoteOpen(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-metal bg-panel/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 transition hover:border-gold/55 hover:text-gold"
-                title="โหวตสาขาที่อยากให้เพิ่มต่อไป (ไม่ต้องล็อกอิน)"
+                onClick={() => setSelectedCode(bestSeat.code)}
+                className={`chip tabular px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs ${
+                  selectedSeat.code === bestSeat.code
+                    ? "chip-active"
+                    : "border-gold/45 text-gold hover:bg-gold/15"
+                }`}
+                title={`ข้ามไปยังที่นั่งแนะนำอัตโนมัติของโรงนี้ (${bestSeat.code})`}
               >
-                <IconThumbsUp className="h-2.5 w-2.5" />
-                <span>โหวตสาขา</span>
+                <IconStar className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">ที่นั่งแนะนำ</span>
+                <span>({bestSeat.code})</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setHeatmap((v) => !v)}
+                aria-pressed={heatmap}
+                className={`chip px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs ${
+                  heatmap ? "chip-active" : ""
+                }`}
+                title="สลับแผนที่ความร้อนคะแนนมุมมองและเสียง"
+              >
+                <IconFlame className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Heatmap คะแนน</span>
+                <span className="sm:hidden">คะแนน</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(true)}
+                className="chip px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs"
+                title="ส่งข้อเสนอแนะหรือแจ้งปัญหาให้ผู้พัฒนา"
+              >
+                <IconMessageSquare className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">ฟีดแบค</span>
+              </button>
+
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallPwa()}
+                  className="chip border-gold/45 px-2 py-1 text-[11px] text-gold hover:bg-gold/15 sm:px-2.5 sm:text-xs"
+                  title="ติดตั้ง ดูโรง เป็นแอปบนอุปกรณ์ของคุณ"
+                >
+                  <IconDownload className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">ติดตั้งแอป</span>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedCode(bestSeat.code)}
-              className={`chip tabular ${
-                selectedSeat.code === bestSeat.code
-                  ? "chip-active"
-                  : "border-gold/45 text-gold hover:bg-gold/15"
-              }`}
-              title={`ข้ามไปยังที่นั่งแนะนำอัตโนมัติของโรงนี้ (${bestSeat.code})`}
-            >
-              <IconStar className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">ที่นั่งแนะนำ</span>
-              <span>({bestSeat.code})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHeatmap((v) => !v)}
-              aria-pressed={heatmap}
-              className={`chip ${heatmap ? "chip-active" : ""}`}
-              title="สลับแผนที่ความร้อนคะแนนมุมมองและเสียง"
-            >
-              <IconFlame className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Heatmap คะแนน</span>
-              <span className="sm:hidden">คะแนน</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFeedbackOpen(true)}
-              className="chip"
-              title="ส่งข้อเสนอแนะหรือแจ้งปัญหาให้ผู้พัฒนา"
-            >
-              <IconMessageSquare className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">ฟีดแบค</span>
-            </button>
-
-            {installPrompt && (
-              <button
-                type="button"
-                onClick={() => void handleInstallPwa()}
-                className="chip border-gold/45 text-gold hover:bg-gold/15"
-                title="ติดตั้ง ดูโรง เป็นแอปบนอุปกรณ์ของคุณ"
+          {/* Row 2: Chain / Branch Selector & Vote Branch */}
+          <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
+            <span className="hidden shrink-0 sm:inline">{catalog.chain.displayName} ·</span>
+            {catalog.branches.length > 1 ? (
+              <select
+                aria-label="เลือกสาขา"
+                value={branchIdx}
+                onChange={(e) => switchBranch(Number(e.target.value))}
+                className="min-w-0 flex-1 truncate rounded-md border border-gold/40 bg-panel px-2 py-1 text-[11px] font-medium text-zinc-100 focus:border-gold focus:outline-none sm:flex-none sm:py-0.5"
               >
-                <IconDownload className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">ติดตั้งแอป</span>
-              </button>
+                {catalog.branches.map((b, i) => (
+                  <option key={b.id} value={i}>
+                    {b.displayName}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="min-w-0 flex-1 truncate">{branch.displayName}</span>
             )}
+            <button
+              type="button"
+              onClick={() => setBranchVoteOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-metal bg-panel/70 px-2 py-1 text-[10px] font-medium text-zinc-300 transition hover:border-gold/55 hover:text-gold sm:py-0.5"
+              title="โหวตสาขาที่อยากให้เพิ่มต่อไป (ไม่ต้องล็อกอิน)"
+            >
+              <IconThumbsUp className="h-2.5 w-2.5" />
+              <span>โหวตสาขา</span>
+            </button>
           </div>
         </div>
 
