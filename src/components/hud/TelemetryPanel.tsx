@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Auditorium, Seat, Telemetry } from "@/types/cinema";
 import { MAX_OFF_AXIS_DEG, SMPTE_MAX_VERTICAL_DEG } from "@/lib/acoustics-optics";
 import {
@@ -22,6 +22,7 @@ interface Props {
   telemetry: Telemetry;
   compact?: boolean;
   defaultExpanded?: boolean;
+  footerSlot?: ReactNode;
   className?: string;
 }
 
@@ -31,6 +32,7 @@ export default function TelemetryPanel({
   telemetry,
   compact,
   defaultExpanded = true,
+  footerSlot,
   className,
 }: Props) {
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -77,13 +79,13 @@ export default function TelemetryPanel({
               <strong className="font-mono text-zinc-100">{telemetry.distanceM.toFixed(1)} ม.</strong>
             </span>
             <span className="h-3 w-px bg-metal" />
-            <span className={neckWarn ? "text-rose-300" : "text-zinc-300"}>
-              <span className={neckWarn ? "text-rose-200/80" : "text-zinc-400"}>เงย</span>{" "}
+            <span className={neckWarn ? "text-amber-200" : "text-zinc-300"}>
+              <span className={neckWarn ? "text-amber-200/80" : "text-zinc-400"}>เงย</span>{" "}
               <strong className="font-mono">{telemetry.verticalAngleDeg.toFixed(1)}°</strong>
             </span>
             <span className="h-3 w-px bg-metal" />
-            <span className={offAxisWarn ? "text-orange-300" : "text-zinc-300"}>
-              <span className={offAxisWarn ? "text-orange-200/80" : "text-zinc-400"}>เอียง</span>{" "}
+            <span className={offAxisWarn ? "text-amber-200" : "text-zinc-300"}>
+              <span className={offAxisWarn ? "text-amber-200/80" : "text-zinc-400"}>เอียง</span>{" "}
               <strong className="font-mono">{Math.abs(telemetry.horizontalAngleDeg).toFixed(1)}°</strong>
             </span>
             <span className="h-3 w-px bg-metal" />
@@ -146,37 +148,36 @@ export default function TelemetryPanel({
           {/* 2. Vertical / Neck Tilt */}
           <div
             className={`rounded-lg border px-2.5 py-1.5 ${
-              neckWarn ? "border-crimson/60 bg-crimson/10" : "border-metal/80 bg-obsidian/70"
+              neckWarn ? "border-amber-500/40 bg-amber-500/10" : "border-metal/80 bg-obsidian/70"
             }`}
           >
             <div className="flex items-center justify-between gap-1">
               <span
                 className={`text-[10px] font-medium uppercase tracking-wider ${
-                  neckWarn ? "text-rose-200/85" : "text-zinc-400"
+                  neckWarn ? "text-amber-200/85" : "text-zinc-400"
                 }`}
               >
                 มุมเงยคอ
               </span>
               {neckWarn && (
-                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-300">
-                  <IconAlertTriangle className="h-3 w-3" />
-                  <span>SMPTE</span>
+                <span className="text-[10px] font-medium text-amber-200/90">
+                  ใกล้จอ
                 </span>
               )}
             </div>
             <div
               className={`tabular mt-0.5 font-mono text-sm font-semibold ${
-                neckWarn ? "text-rose-200" : "text-zinc-100"
+                neckWarn ? "text-amber-200" : "text-zinc-100"
               }`}
             >
               {telemetry.verticalAngleDeg.toFixed(1)}°
             </div>
             <div
               className={`tabular text-[10px] ${
-                neckWarn ? "text-rose-200/80" : "text-zinc-400"
+                neckWarn ? "text-amber-200/80" : "text-zinc-400"
               }`}
             >
-              ขอบบน {telemetry.topAngleDeg.toFixed(0)}° (เกณฑ์ ≤ {SMPTE_MAX_VERTICAL_DEG}°)
+              ขอบบน {telemetry.topAngleDeg.toFixed(0)}° (เกณฑ์มาตรฐาน ≤ {SMPTE_MAX_VERTICAL_DEG}°)
             </div>
           </div>
 
@@ -184,26 +185,26 @@ export default function TelemetryPanel({
           <div
             className={`rounded-lg border px-2.5 py-1.5 ${
               offAxisWarn
-                ? "border-orange-500/60 bg-orange-500/10"
+                ? "border-amber-500/40 bg-amber-500/10"
                 : "border-metal/80 bg-obsidian/70"
             }`}
           >
             <div
               className={`text-[10px] font-medium uppercase tracking-wider ${
-                offAxisWarn ? "text-orange-200/85" : "text-zinc-400"
+                offAxisWarn ? "text-amber-200/85" : "text-zinc-400"
               }`}
             >
-              มุมเอียงข้าง
+              มุมด้านข้าง
             </div>
             <div
               className={`tabular mt-0.5 font-mono text-sm font-semibold ${
-                offAxisWarn ? "text-orange-200" : "text-zinc-100"
+                offAxisWarn ? "text-amber-200" : "text-zinc-100"
               }`}
             >
               {Math.abs(telemetry.horizontalAngleDeg).toFixed(1)}°
             </div>
             <div
-              className={`text-[10px] ${offAxisWarn ? "text-orange-200/80" : "text-zinc-400"}`}
+              className={`text-[10px] ${offAxisWarn ? "text-amber-200/80" : "text-zinc-400"}`}
             >
               {horizDir}
             </div>
@@ -269,14 +270,15 @@ export default function TelemetryPanel({
           {filteredWarnings.map((w, idx) => (
             <span
               key={idx}
-              className="inline-flex items-center gap-1 rounded-md border border-crimson/50 bg-crimson/10 px-2 py-0.5 text-[11px] text-rose-200"
+              className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200"
             >
-              <IconAlertTriangle className="h-3 w-3 shrink-0" />
               <span>{w}</span>
             </span>
           ))}
         </div>
       )}
+
+      {(expanded || compact) && footerSlot && <div className="mt-2 border-t border-metal/60 pt-2">{footerSlot}</div>}
     </div>
   );
 }

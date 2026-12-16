@@ -13,6 +13,8 @@ interface Props {
   onSelect: (seat: Seat) => void;
   scores?: Map<string, Telemetry> | null;
   heatmap?: boolean;
+  highlightedCodes?: Set<string> | null;
+  compareCode?: string | null;
   className?: string;
 }
 
@@ -22,7 +24,18 @@ const SCREEN_GAP = 74; // compressed visual gap between screen & row A
 
 interface View { s: number; x: number; y: number }
 
-function SeatMap2D({ aud, room, seats, selectedCode, onSelect, scores, heatmap, className }: Props) {
+function SeatMap2D({
+  aud,
+  room,
+  seats,
+  selectedCode,
+  onSelect,
+  scores,
+  heatmap,
+  highlightedCodes,
+  compareCode,
+  className,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>({ s: 1, x: 0, y: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -215,18 +228,33 @@ function SeatMap2D({ aud, room, seats, selectedCode, onSelect, scores, heatmap, 
         >
           <svg viewBox={`0 0 ${width} ${height}`} className="h-full max-h-full w-full max-w-full" preserveAspectRatio="xMidYMin meet">
             {decor}
-            {seats.map((seat) => (
-              <SeatShape
-                key={seat.code}
-                seat={seat}
-                x={px(seat.position[0])}
-                y={py(seat.position[2])}
-                selected={seat.code === selectedCode}
-                heatColor={heatmap && scores ? scoreColor(scores.get(seat.code)?.overallScore ?? 0) : null}
-                zoneLabel={aud.seatLayout.zones?.[seat.zone]?.labelTh ?? seat.zone}
-                onClick={handleSeatClick}
-              />
-            ))}
+            {seats.map((seat) => {
+              const isSelected = seat.code === selectedCode;
+              const isCompareA = Boolean(compareCode && seat.code === compareCode && !isSelected);
+              const compareTag: "A" | "B" | null =
+                compareCode && isSelected && compareCode !== selectedCode
+                  ? "B"
+                  : compareCode && seat.code === compareCode
+                    ? "A"
+                    : null;
+              const hasFilter = Boolean(highlightedCodes);
+              const isMatched = hasFilter ? highlightedCodes!.has(seat.code) : false;
+              return (
+                <SeatShape
+                  key={seat.code}
+                  seat={seat}
+                  x={px(seat.position[0])}
+                  y={py(seat.position[2])}
+                  selected={isSelected}
+                  highlighted={hasFilter && isMatched}
+                  dimmed={hasFilter && !isMatched && !isSelected && !isCompareA}
+                  compareTag={compareTag}
+                  heatColor={heatmap && scores ? scoreColor(scores.get(seat.code)?.overallScore ?? 0) : null}
+                  zoneLabel={aud.seatLayout.zones?.[seat.zone]?.labelTh ?? seat.zone}
+                  onClick={handleSeatClick}
+                />
+              );
+            })}
           </svg>
         </div>
       </div>
@@ -295,12 +323,26 @@ interface SeatShapeProps {
   x: number;
   y: number;
   selected: boolean;
+  highlighted?: boolean;
+  dimmed?: boolean;
+  compareTag?: "A" | "B" | null;
   heatColor: string | null;
   zoneLabel: string;
   onClick: (s: Seat) => void;
 }
 
-const SeatShape = memo(function SeatShape({ seat, x, y, selected, heatColor, zoneLabel, onClick }: SeatShapeProps) {
+const SeatShape = memo(function SeatShape({
+  seat,
+  x,
+  y,
+  selected,
+  highlighted = false,
+  dimmed = false,
+  compareTag = null,
+  heatColor,
+  zoneLabel,
+  onClick,
+}: SeatShapeProps) {
   const w = seat.widthM * S;
   let left = x - w * 0.42;
   let right = x + w * 0.42;
@@ -328,7 +370,8 @@ const SeatShape = memo(function SeatShape({ seat, x, y, selected, heatColor, zon
         }
       }}
       tabIndex={0}
-      className="cursor-pointer transition-[filter] duration-150 hover:brightness-125 focus-visible:outline-none"
+      style={dimmed ? { opacity: 0.25 } : undefined}
+      className="cursor-pointer transition-[filter,opacity] duration-150 hover:brightness-125 focus-visible:outline-none"
       role="button"
       aria-label={`ที่นั่ง ${seat.code} (${zoneLabel})`}
       aria-pressed={selected}
@@ -338,6 +381,12 @@ const SeatShape = memo(function SeatShape({ seat, x, y, selected, heatColor, zon
         <rect x={left - 4} y={top - 4} width={right - left + 8} height={h + 8} rx={rx + 3} fill="none" stroke="#D4AF37" strokeWidth={2}>
           <animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.6s" repeatCount="indefinite" />
         </rect>
+      )}
+      {compareTag === "A" && !selected && (
+        <rect x={left - 4} y={top - 4} width={right - left + 8} height={h + 8} rx={rx + 3} fill="none" stroke="#38BDF8" strokeWidth={2} />
+      )}
+      {highlighted && !selected && compareTag !== "A" && (
+        <rect x={left - 2.5} y={top - 2.5} width={right - left + 5} height={h + 5} rx={rx + 2} fill="none" stroke="#34D399" strokeOpacity={0.85} strokeWidth={1.5} />
       )}
       <rect
         x={left}
@@ -370,6 +419,28 @@ const SeatShape = memo(function SeatShape({ seat, x, y, selected, heatColor, zon
       >
         {seat.number}
       </text>
+      {compareTag && (
+        <g pointerEvents="none">
+          <rect
+            x={left - 5}
+            y={top - 7}
+            width={11}
+            height={10}
+            rx={3}
+            fill={compareTag === "A" ? "#0284C7" : "#D4AF37"}
+          />
+          <text
+            x={left + 0.5}
+            y={top + 0.5}
+            textAnchor="middle"
+            fontSize={7}
+            fontWeight={700}
+            fill={compareTag === "A" ? "#fff" : "#1C1400"}
+          >
+            {compareTag}
+          </text>
+        </g>
+      )}
     </g>
   );
 });

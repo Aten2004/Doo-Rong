@@ -15,8 +15,8 @@ export const RATING_STYLE: Record<RatingKey, { bg: string; text: string; ring: s
   great: { bg: "bg-emerald-500/15", text: "text-emerald-300", ring: "ring-emerald-400/50", icon: "◆" },
   good: { bg: "bg-sky-500/15", text: "text-sky-300", ring: "ring-sky-400/50", icon: "●" },
   fair: { bg: "bg-zinc-500/15", text: "text-zinc-300", ring: "ring-zinc-400/40", icon: "○" },
-  neck: { bg: "bg-crimson/15", text: "text-rose-300", ring: "ring-crimson/60", icon: "⚠" },
-  offaxis: { bg: "bg-orange-500/15", text: "text-orange-300", ring: "ring-orange-400/50", icon: "↗" },
+  neck: { bg: "bg-amber-500/15", text: "text-amber-200", ring: "ring-amber-400/50", icon: "▲" },
+  offaxis: { bg: "bg-amber-500/10", text: "text-amber-200", ring: "ring-amber-400/40", icon: "↗" },
 };
 
 /** Heatmap color for a 0–100 score. */

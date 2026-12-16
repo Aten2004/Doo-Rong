@@ -14,8 +14,11 @@ import { FEATURES, SITE, VIEWER_HEIGHT_PRESETS } from "@/config/site";
 import {
   computeTelemetry,
   findFrontSeat,
+  matchesSeatStyle,
   scoreAllSeats,
+  type SeatStyleFilter,
 } from "@/lib/acoustics-optics";
+import { composeSnapshotCard, shareOrDownloadSnapshot } from "@/lib/snapshot-3d";
 import {
   buildRoom,
   buildSeats,
@@ -28,29 +31,38 @@ import {
 import { RATING_STYLE } from "@/lib/theme";
 import SeatLegend from "@/components/seat-map/SeatLegend";
 import SeatMap2D from "@/components/seat-map/SeatMap2D";
+import RowExperienceTags from "@/components/hud/RowExperienceTags";
+import SeatCompareBar from "@/components/hud/SeatCompareBar";
 import SimulatorControls from "@/components/hud/SimulatorControls";
 import TelemetryPanel from "@/components/hud/TelemetryPanel";
 import FeedbackModal from "@/components/feedback/FeedbackModal";
+import BranchVoteModal from "@/components/modals/BranchVoteModal";
+import StatusChangelogModal from "@/components/modals/StatusChangelogModal";
+import WhatsNewModal from "@/components/modals/WhatsNewModal";
 import PwaInstallBanner from "@/components/pwa/PwaInstallBanner";
 import {
   IconArrowDown,
   IconArrowLeft,
   IconArrowUp,
+  IconCamera,
   IconCheck,
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
+  IconCompare,
   IconCrosshair,
   IconCube3D,
   IconDownload,
   IconEye,
   IconEyeOff,
+  IconFilter,
   IconFlame,
   IconMessageSquare,
   IconShare,
   IconSliders,
   IconSpeaker,
   IconStar,
+  IconThumbsUp,
   RatingIcon,
 } from "@/components/ui/Icons";
 
@@ -201,17 +213,27 @@ export default function ResponsiveShell({ catalog }: Props) {
     aspect: resolveScreenFormat(branch.auditoriums[0]).aspect,
   }));
   const [heatmap, setHeatmap] = useState(false);
+  const [seatStyle, setSeatStyle] = useState<SeatStyleFilter>("all");
+  const [compareCode, setCompareCode] = useState<string | null>(null);
   const [mobile3DOpen, setMobile3DOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [branchVoteOpen, setBranchVoteOpen] = useState(false);
+  const [hasUnseenUpdate, setHasUnseenUpdate] = useState(false);
   const [showHud, setShowHud] = useState(true);
   const [showControlsDrawer, setShowControlsDrawer] = useState(false);
   const [headTurned, setHeadTurned] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [glbStatus, setGlbStatus] = useState<"loading" | "ready" | "error" | null>(null);
   const [shareFeedback, setShareFeedback] = useState<"idle" | "copied" | "shared">("idle");
+  const [snapshotFeedback, setSnapshotFeedback] = useState<"idle" | "busy" | "saved" | "shared">("idle");
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const theaterBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const desktopCaptureRef = useRef<(() => string | null) | null>(null);
+  const mobileCaptureRef = useRef<(() => string | null) | null>(null);
   const shareTimerRef = useRef<number | null>(null);
+  const snapshotTimerRef = useRef<number | null>(null);
   const urlReadyRef = useRef(false);
   const pendingDeepLinkRef = useRef<{ branch?: string; theater?: string; seat?: string } | null>(null);
 
@@ -254,6 +276,8 @@ export default function ResponsiveShell({ catalog }: Props) {
       if (nextAudId === aud.id) return;
       setAudId(nextAudId);
       setGlbStatus(null);
+      setSeatStyle("all");
+      setCompareCode(null);
       const nextAud = branch.auditoriums.find((a) => a.id === nextAudId);
       if (nextAud) {
         if (markSessionKeyOnce(`doorong_th_${branch.slug}_${nextAud.id}`)) {
@@ -290,6 +314,8 @@ export default function ResponsiveShell({ catalog }: Props) {
       if (!firstAud) return;
       setAudId(firstAud.id);
       setGlbStatus(null);
+      setSeatStyle("all");
+      setCompareCode(null);
       if (markSessionKeyOnce(`doorong_th_${nextBranch.slug}_${firstAud.id}`)) {
         sendTrackEvent("/event/theater", analyticsAudCode(nextBranch.slug, firstAud.code));
       }
@@ -354,6 +380,38 @@ export default function ResponsiveShell({ catalog }: Props) {
       settings.frontPersonHeightCm,
     ],
   );
+
+  const highlightedCodes = useMemo(() => {
+    if (seatStyle === "all") return null;
+    const matched = new Set<string>();
+    for (const s of seats) {
+      const tel = allScores.get(s.code);
+      if (tel && matchesSeatStyle(s, tel, seatStyle, aud)) {
+        matched.add(s.code);
+      }
+    }
+    return matched;
+  }, [seatStyle, seats, allScores, aud]);
+
+  const compareSeat = useMemo(
+    () => (compareCode ? seats.find((s) => s.code === compareCode) ?? null : null),
+    [compareCode, seats],
+  );
+
+  const compareTelemetry = useMemo(
+    () => (compareSeat ? allScores.get(compareSeat.code) ?? null : null),
+    [compareSeat, allScores],
+  );
+
+  const toggleCompareMode = useCallback(() => {
+    setCompareCode((prev) => (prev ? null : selectedSeat.code));
+  }, [selectedSeat.code]);
+
+  const swapCompareSeats = useCallback(() => {
+    if (!compareSeat || compareSeat.code === selectedSeat.code) return;
+    setCompareCode(selectedSeat.code);
+    setSelectedCode(compareSeat.code);
+  }, [compareSeat, selectedSeat.code]);
 
   const patchSettings = useCallback((patch: Partial<SimulatorSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -497,6 +555,19 @@ export default function ResponsiveShell({ catalog }: Props) {
     if (isStandalone && markSessionKeyOnce("doorong_pwa_open")) {
       sendTrackEvent("/event/pwa-open", null);
     }
+
+    try {
+      const seen = localStorage.getItem("doorong_seen_version");
+      const hadPriorUse = Boolean(localStorage.getItem("doorong_pwa_dismissed_at"));
+      if ((seen && seen !== SITE.version) || (!seen && hadPriorUse)) {
+        setHasUnseenUpdate(true);
+        setWhatsNewOpen(true);
+      } else if (!seen) {
+        localStorage.setItem("doorong_seen_version", SITE.version);
+      }
+    } catch {
+      // ignore storage errors in private / in-app browsers
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -596,6 +667,72 @@ export default function ResponsiveShell({ catalog }: Props) {
     }
   }, [catalog.branches.length, branch.slug, branch.displayName, aud.id, aud.code, selectedSeat.code]);
 
+  const markVersionSeen = useCallback(() => {
+    setHasUnseenUpdate(false);
+    try {
+      localStorage.setItem("doorong_seen_version", SITE.version);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleCaptureSnapshot = useCallback(async () => {
+    if (snapshotFeedback === "busy") return;
+    const captureFn =
+      (mobile3DOpen ? mobileCaptureRef.current : desktopCaptureRef.current) ??
+      desktopCaptureRef.current ??
+      mobileCaptureRef.current;
+    const raw = captureFn?.();
+    if (!raw) return;
+
+    setSnapshotFeedback("busy");
+    try {
+      const zoneLabelTh = aud.seatLayout.zones?.[selectedSeat.zone]?.labelTh ?? selectedSeat.zone;
+      const blob = await composeSnapshotCard(raw, {
+        branchName: branch.displayName.replace(/\s*\(Ref:[^)]*\)/i, "").trim(),
+        audName: aud.displayName.replace(/\s*\(Ref:[^)]*\)/i, "").trim(),
+        audCode: aud.code,
+        seatCode: selectedSeat.code,
+        zoneLabel: zoneLabelTh,
+        ratingLabel: telemetry.rating.labelTh,
+        distanceM: telemetry.distanceM,
+        verticalAngleDeg: telemetry.verticalAngleDeg,
+        audioScore: telemetry.audio.score,
+        aspect: settings.aspect,
+      });
+
+      const fileName = `doorong-${aud.code}-${selectedSeat.code}.png`;
+      const outcome = await shareOrDownloadSnapshot(
+        blob,
+        fileName,
+        `ดูโรง ${aud.code} ที่นั่ง ${selectedSeat.code}`,
+      );
+      if (outcome === "cancelled") {
+        setSnapshotFeedback("idle");
+        return;
+      }
+
+      setSnapshotFeedback(outcome === "shared" ? "shared" : "saved");
+      if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
+      snapshotTimerRef.current = window.setTimeout(() => setSnapshotFeedback("idle"), 2400);
+
+      if (markSessionKeyOnce(`doorong_snap_${branch.slug}_${aud.id}_${selectedSeat.code}`)) {
+        sendTrackEvent("/event/snapshot", analyticsAudCode(branch.slug, aud.code));
+      }
+    } catch {
+      setSnapshotFeedback("idle");
+    }
+  }, [
+    snapshotFeedback,
+    mobile3DOpen,
+    aud,
+    branch.displayName,
+    branch.slug,
+    selectedSeat,
+    telemetry,
+    settings.aspect,
+  ]);
+
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -669,12 +806,21 @@ export default function ResponsiveShell({ catalog }: Props) {
               <span className="text-base font-bold tracking-wide text-gold">
                 {SITE.nameTh}
               </span>
-              <span
-                title={`เวอร์ชัน ${SITE.version} · ${SITE.revisionNote}`}
-                className="tabular rounded-full border border-metal bg-obsidian/80 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-400"
+              <button
+                type="button"
+                onClick={() => setStatusOpen(true)}
+                title={`เวอร์ชัน ${SITE.version} · ${SITE.revisionNote} (คลิกดูสถานะเว็บและอัปเดตล่าสุด)`}
+                className="tabular inline-flex items-center gap-1.5 rounded-full border border-metal bg-obsidian/80 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-300 transition hover:border-gold/60 hover:text-zinc-100"
               >
-                {SITE.version}
-              </span>
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>{SITE.version}</span>
+                <span className="hidden font-sans text-[10px] text-zinc-400 sm:inline">
+                  สถานะ/อัปเดต
+                </span>
+                {hasUnseenUpdate && (
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold" aria-label="มีอัปเดตใหม่" />
+                )}
+              </button>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
               <span className="truncate">{catalog.chain.displayName} ·</span>
@@ -683,7 +829,7 @@ export default function ResponsiveShell({ catalog }: Props) {
                   aria-label="เลือกสาขา"
                   value={branchIdx}
                   onChange={(e) => switchBranch(Number(e.target.value))}
-                  className="max-w-[230px] rounded-md border border-gold/40 bg-panel px-2 py-0.5 text-[11px] font-medium text-zinc-100 focus:border-gold focus:outline-none sm:max-w-none"
+                  className="max-w-[185px] rounded-md border border-gold/40 bg-panel px-2 py-0.5 text-[11px] font-medium text-zinc-100 focus:border-gold focus:outline-none sm:max-w-none"
                 >
                   {catalog.branches.map((b, i) => (
                     <option key={b.id} value={i}>
@@ -694,6 +840,15 @@ export default function ResponsiveShell({ catalog }: Props) {
               ) : (
                 <span className="truncate">{branch.displayName}</span>
               )}
+              <button
+                type="button"
+                onClick={() => setBranchVoteOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-metal bg-panel/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 transition hover:border-gold/55 hover:text-gold"
+                title="โหวตสาขาที่อยากให้เพิ่มต่อไป (ไม่ต้องล็อกอิน)"
+              >
+                <IconThumbsUp className="h-2.5 w-2.5" />
+                <span>โหวตสาขา</span>
+              </button>
             </div>
           </div>
 
@@ -815,6 +970,7 @@ export default function ResponsiveShell({ catalog }: Props) {
               resetSignal={resetSignal}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
+              captureRef={desktopCaptureRef}
             />
           ) : (
             <CanvasSkeleton />
@@ -857,6 +1013,12 @@ export default function ResponsiveShell({ catalog }: Props) {
                   aud={aud}
                   telemetry={telemetry}
                   defaultExpanded={false}
+                  footerSlot={
+                    <RowExperienceTags
+                      audKey={analyticsAudCode(branch.slug, aud.code)}
+                      rowLabel={selectedSeat.rowLabel}
+                    />
+                  }
                 />
               </div>
             )}
@@ -1008,6 +1170,29 @@ export default function ResponsiveShell({ catalog }: Props) {
 
                 <button
                   type="button"
+                  disabled={snapshotFeedback === "busy"}
+                  onClick={() => void handleCaptureSnapshot()}
+                  className={`btn-ghost py-1 text-xs ${
+                    snapshotFeedback === "saved" || snapshotFeedback === "shared"
+                      ? "border-gold bg-gold/15 text-gold"
+                      : ""
+                  }`}
+                  title="บันทึกการ์ดภาพมุมมอง 3D ส่งให้เพื่อน (ไม่มีภาพหนังที่มีลิขสิทธิ์)"
+                >
+                  <IconCamera className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">
+                    {snapshotFeedback === "busy"
+                      ? "กำลังสร้าง..."
+                      : snapshotFeedback === "saved"
+                        ? "บันทึกแล้ว"
+                        : snapshotFeedback === "shared"
+                          ? "แชร์แล้ว"
+                          : "ภาพ 3D"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   aria-expanded={showControlsDrawer}
                   onClick={() => setShowControlsDrawer((v) => !v)}
                   className={`btn-ghost px-2.5 py-1 text-xs ${
@@ -1043,6 +1228,65 @@ export default function ResponsiveShell({ catalog }: Props) {
             </div>
           </div>
 
+          {/* Style Filter & Compare 2 Seats Bar */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-metal/80 bg-obsidian/55 px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-0.5 hidden items-center gap-1 text-[10px] font-medium text-zinc-400 sm:inline-flex">
+                <IconFilter className="h-3 w-3" />
+                <span>สไตล์:</span>
+              </span>
+              {(
+                [
+                  ["all", "ทั้งหมด"],
+                  ["immersive", "สายเต็มตา"],
+                  ["balanced", "สายสมดุล"],
+                  ["relaxed", "สายสบายตา"],
+                ] as [SeatStyleFilter, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={seatStyle === key}
+                  onClick={() => setSeatStyle(key)}
+                  className={`chip px-2 py-0.5 text-[10px] ${
+                    seatStyle === key ? "chip-active" : ""
+                  }`}
+                >
+                  <span>{label}</span>
+                  {key !== "all" && seatStyle === key && highlightedCodes && (
+                    <span className="tabular font-mono text-[9px] opacity-85">
+                      ({highlightedCodes.size})
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              aria-pressed={Boolean(compareSeat)}
+              onClick={toggleCompareMode}
+              className={`chip px-2 py-0.5 text-[10px] ${
+                compareSeat ? "border-sky-400/70 bg-sky-500/15 text-sky-200" : ""
+              }`}
+              title="เปรียบเทียบ 2 ที่นั่งบนผังเดียวกัน"
+            >
+              <IconCompare className="h-3 w-3" />
+              <span>{compareSeat ? `เทียบ: ${compareSeat.code}` : "เทียบ 2 ที่นั่ง"}</span>
+            </button>
+          </div>
+
+          {compareSeat && compareTelemetry && (
+            <SeatCompareBar
+              seatA={compareSeat}
+              telA={compareTelemetry}
+              seatB={selectedSeat}
+              telB={telemetry}
+              onSwap={swapCompareSeats}
+              onClose={() => setCompareCode(null)}
+            />
+          )}
+
           {/* 2D Seat Map */}
           <div className="relative min-h-0 flex-1 bg-obsidian/70">
             <SeatMap2D
@@ -1053,6 +1297,8 @@ export default function ResponsiveShell({ catalog }: Props) {
               onSelect={(s) => setSelectedCode(s.code)}
               scores={allScores}
               heatmap={heatmap}
+              highlightedCodes={highlightedCodes}
+              compareCode={compareSeat?.code ?? null}
               className="h-full w-full"
             />
           </div>
@@ -1206,6 +1452,29 @@ export default function ResponsiveShell({ catalog }: Props) {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                disabled={snapshotFeedback === "busy"}
+                onClick={() => void handleCaptureSnapshot()}
+                className={`chip ${
+                  snapshotFeedback === "saved" || snapshotFeedback === "shared"
+                    ? "chip-active"
+                    : ""
+                }`}
+                aria-label="บันทึกภาพมุมมอง 3D"
+                title="บันทึกภาพมุมมอง 3D ส่งให้เพื่อน"
+              >
+                <IconCamera className="h-3 w-3" />
+                <span>
+                  {snapshotFeedback === "busy"
+                    ? "..."
+                    : snapshotFeedback === "saved"
+                      ? "บันทึกแล้ว"
+                      : snapshotFeedback === "shared"
+                        ? "แชร์แล้ว"
+                        : "ภาพ 3D"}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => void handleShareSeat()}
                 className={`chip ${shareFeedback !== "idle" ? "chip-active" : ""}`}
                 aria-label={`แชร์ลิงก์ที่นั่ง ${selectedSeat.code}`}
@@ -1252,6 +1521,7 @@ export default function ResponsiveShell({ catalog }: Props) {
               resetSignal={resetSignal}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
+              captureRef={mobileCaptureRef}
             />
 
             {/* Collapsible Telemetry Overlay */}
@@ -1263,6 +1533,12 @@ export default function ResponsiveShell({ catalog }: Props) {
                     aud={aud}
                     telemetry={telemetry}
                     compact
+                    footerSlot={
+                      <RowExperienceTags
+                        audKey={analyticsAudCode(branch.slug, aud.code)}
+                        rowLabel={selectedSeat.rowLabel}
+                      />
+                    }
                   />
                 </div>
               </div>
@@ -1402,6 +1678,25 @@ export default function ResponsiveShell({ catalog }: Props) {
         onClose={() => setFeedbackOpen(false)}
         auditoriumCode={analyticsAudCode(branch.slug, aud.code)}
         seatCode={selectedSeat.code}
+      />
+      <WhatsNewModal
+        open={whatsNewOpen}
+        onClose={() => {
+          setWhatsNewOpen(false);
+          markVersionSeen();
+        }}
+        onOpenStatus={() => setStatusOpen(true)}
+      />
+      <StatusChangelogModal
+        open={statusOpen}
+        onClose={() => {
+          setStatusOpen(false);
+          markVersionSeen();
+        }}
+      />
+      <BranchVoteModal
+        open={branchVoteOpen}
+        onClose={() => setBranchVoteOpen(false)}
       />
     </div>
   );

@@ -181,15 +181,42 @@ export function rateSeat(
   effectiveNeckDeg = t.verticalAngleDeg,
 ): SeatRating {
   if (effectiveNeckDeg > SMPTE_MAX_VERTICAL_DEG)
-    return { key: "neck", labelEn: "Neck Strain Warning", labelTh: "ระวังปวดคอ" };
+    return { key: "neck", labelEn: "Front / Upward", labelTh: "พอใช้ · ใกล้จอ" };
   if (Math.abs(t.horizontalAngleDeg) > MAX_OFF_AXIS_DEG)
-    return { key: "offaxis", labelEn: "Off-Axis", labelTh: "มุมเอียงข้าง" };
+    return { key: "offaxis", labelEn: "Side Angle", labelTh: "พอใช้ · มุมข้าง" };
   if (t.viewScore >= 80 && t.audio.score >= 78)
-    return { key: "golden", labelEn: "Golden Sweet Spot", labelTh: "จุดทองคำ" };
+    return { key: "golden", labelEn: "Sweet Spot", labelTh: "มุมสมดุลที่สุด" };
   if (t.viewScore >= 68)
     return { key: "great", labelEn: "Great View", labelTh: "วิวดีมาก" };
-  if (t.viewScore >= 50) return { key: "good", labelEn: "Good", labelTh: "ดี" };
-  return { key: "fair", labelEn: "Fair", labelTh: "พอใช้" };
+  if (t.viewScore >= 50) return { key: "good", labelEn: "Good View", labelTh: "ใช้ได้ดี" };
+  return { key: "fair", labelEn: "Fair View", labelTh: "พอใช้" };
+}
+
+export type SeatStyleFilter = "all" | "immersive" | "balanced" | "relaxed";
+
+export function matchesSeatStyle(
+  _seat: Seat,
+  tel: Telemetry,
+  style: SeatStyleFilter,
+  aud: Auditorium,
+): boolean {
+  if (style === "all") return true;
+  const ideal = aud.seatLayout.idealFovDeg ?? (aud.screenType === "giant" ? 62 : 42);
+  if (style === "immersive") {
+    return (
+      Math.abs(tel.horizontalAngleDeg) <= 18 &&
+      tel.fovHorizontalDeg >= ideal * 0.94 &&
+      tel.verticalAngleDeg <= 24
+    );
+  }
+  if (style === "balanced") {
+    return tel.rating.key === "golden" || (tel.rating.key === "great" && tel.audio.score >= 70);
+  }
+  return (
+    tel.verticalAngleDeg <= 10.5 &&
+    Math.abs(tel.horizontalAngleDeg) <= 18 &&
+    tel.fovHorizontalDeg <= ideal * 1.05
+  );
 }
 
 export interface TelemetryInput {
@@ -254,12 +281,12 @@ export function computeTelemetry(i: TelemetryInput): Telemetry {
 
   const warnings: string[] = [];
   if (effectiveNeckDeg > SMPTE_MAX_VERTICAL_DEG)
-    warnings.push(`เงยคอ ${verticalAngleDeg.toFixed(1)}° เกินเกณฑ์ SMPTE 15°`);
+    warnings.push(`มุมเงย ${verticalAngleDeg.toFixed(1)}° (ใกล้จอ · เหมาะกับคนชอบภาพเต็มตา)`);
   if (topAngleDeg > 35 && seat.zone !== "double_sofa")
-    warnings.push(`ขอบบนจอสูง ${topAngleDeg.toFixed(0)}° (> 35°)`);
+    warnings.push(`ขอบบนจอสูง ${topAngleDeg.toFixed(0)}° (อาจต้องเงยหน้าเล็กน้อย)`);
   if (Math.abs(horizontalAngleDeg) > MAX_OFF_AXIS_DEG)
-    warnings.push(`มุมเอียงข้าง ${Math.abs(horizontalAngleDeg).toFixed(0)}° ภาพอาจบิดเบี้ยว`);
-  if (fovHorizontalDeg < 30) warnings.push(`จอดูเล็ก (FOV ${fovHorizontalDeg.toFixed(0)}° < 30°)`);
+    warnings.push(`มุมด้านข้าง ${Math.abs(horizontalAngleDeg).toFixed(1)}° (มองเฉียงเข้ากลางจอ)`);
+  if (fovHorizontalDeg < 30) warnings.push(`มองไกลสบายตา (FOV ${fovHorizontalDeg.toFixed(0)}°)`);
   if (obstruction && obstruction.blockedPct > 0)
     warnings.push(`ศีรษะแถวหน้าบังจอ ${obstruction.blockedPct}%`);
 

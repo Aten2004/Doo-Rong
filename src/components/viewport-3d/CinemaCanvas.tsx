@@ -33,6 +33,7 @@ interface Props {
   resetSignal: number;
   onGlbStatus?: (s: "loading" | "ready" | "error") => void;
   onHeadTurnChange?: (turned: boolean) => void;
+  captureRef?: MutableRefObject<(() => string | null) | null>;
   className?: string;
 }
 
@@ -52,6 +53,7 @@ export default function CinemaCanvas({
   resetSignal,
   onGlbStatus,
   onHeadTurnChange,
+  captureRef,
   className,
 }: Props) {
   const headTargetRef = useRef({ yaw: 0, pitch: 0 });
@@ -194,6 +196,8 @@ export default function CinemaCanvas({
           isLying={selectedSeat.zone === "double_sofa"}
           headTargetRef={headTargetRef}
         />
+
+        <SnapshotBridge captureRef={captureRef} />
 
         {/* Ambient & screen-spill theater lighting (+30% ambient light for Kids Cinema) */}
         <ambientLight intensity={isKids ? 0.28 : 0.16} color={isKids ? "#cfd8ec" : "#a9b8d8"} />
@@ -367,4 +371,31 @@ function ScreenSpillLight({
       decay={1.5}
     />
   );
+}
+
+/* ──────────────────────────── Snapshot Bridge ────────────────────────────── */
+
+function SnapshotBridge({
+  captureRef,
+}: {
+  captureRef?: MutableRefObject<(() => string | null) | null>;
+}) {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    if (!captureRef) return;
+    captureRef.current = () => {
+      try {
+        gl.render(scene, camera);
+        return gl.domElement.toDataURL("image/png");
+      } catch {
+        return null;
+      }
+    };
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef, gl, scene, camera]);
+
+  return null;
 }

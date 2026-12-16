@@ -319,6 +319,57 @@ export function IconDownload({ className = "h-3.5 w-3.5" }: IconProps) {
   );
 }
 
+export function IconCamera({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M14.5 4h-5L7.5 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5Z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
+  );
+}
+
+export function IconCompare({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7" />
+    </svg>
+  );
+}
+
+export function IconSparkles({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="m12 3 1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7Z" />
+      <path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" />
+    </svg>
+  );
+}
+
+export function IconThumbsUp({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Z" />
+      <path d="M7 10l4-6.5a1.5 1.5 0 0 1 2.7.9V9h5.2a2 2 0 0 1 2 2.4l-1.2 7A2 2 0 0 1 17.7 21H7" />
+    </svg>
+  );
+}
+
+export function IconActivity({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M22 12h-4l-3 7-4-14-3 7H2" />
+    </svg>
+  );
+}
+
+export function IconFilter({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M3 5h18l-7 8v5l-4 2v-7Z" />
+    </svg>
+  );
+}
+
 export function RatingIcon({
   ratingKey,
   className = "h-3.5 w-3.5",
