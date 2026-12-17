@@ -15,6 +15,8 @@ interface Props {
   heightCm: number;
   /** Only render silhouettes within this lateral range of the viewer (m). */
   viewerX: number;
+  /** Simulate distracting smartphone screen light held by the person in front. */
+  phoneGlare?: boolean;
 }
 
 /**
@@ -22,7 +24,13 @@ interface Props {
  * Proportions scale with stature: sitting height ≈ 0.52 × stature,
  * seated shoulder height ≈ 0.345 × stature.
  */
-export default function FrontRowHeads({ rowSeats, focusSeat, heightCm, viewerX }: Props) {
+export default function FrontRowHeads({
+  rowSeats,
+  focusSeat,
+  heightCm,
+  viewerX,
+  phoneGlare = false,
+}: Props) {
   const s = heightCm / 100;
   const headTop = SEAT_CUSHION_HEIGHT_M + 0.52 * s;
   const shoulderY = SEAT_CUSHION_HEIGHT_M + 0.345 * s;
@@ -44,6 +52,7 @@ export default function FrontRowHeads({ rowSeats, focusSeat, heightCm, viewerX }
           headR={headR}
           variant={hashCode(seat.code)}
           isFocus={focusSeat?.code === seat.code}
+          phoneGlare={phoneGlare && focusSeat?.code === seat.code}
           phase={i * 1.7}
         />
       ))}
@@ -61,23 +70,35 @@ const SKIN = ["#2A211D", "#2E2420", "#241C19"];
 const SHIRT = ["#1B1E27", "#231A1F", "#1A2321", "#26232B", "#14161D"];
 
 function Person({
-  seat, headTop, shoulderY, headR, variant, isFocus, phase,
+  seat, headTop, shoulderY, headR, variant, isFocus, phoneGlare, phase,
 }: {
-  seat: Seat; headTop: number; shoulderY: number; headR: number; variant: number; isFocus: boolean; phase: number;
+  seat: Seat;
+  headTop: number;
+  shoulderY: number;
+  headR: number;
+  variant: number;
+  isFocus: boolean;
+  phoneGlare: boolean;
+  phase: number;
 }) {
   const g = useRef<THREE.Group>(null);
+  const phoneMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const [x, y, z] = seat.position;
   const headCY = headTop - headR * 1.2;
   const shirt = SHIRT[variant % SHIRT.length];
   const skin = SKIN[variant % SKIN.length];
   const longHair = variant % 3 === 0;
 
-  // subtle idle head motion
+  // subtle idle head motion (+ phone screen flicker when active)
   useFrame(({ clock }) => {
-    if (!g.current) return;
     const t = clock.elapsedTime + phase;
-    g.current.rotation.y = Math.sin(t * 0.35) * 0.08;
-    g.current.rotation.z = Math.sin(t * 0.21) * 0.03;
+    if (g.current) {
+      g.current.rotation.y = Math.sin(t * 0.35) * 0.08;
+      g.current.rotation.z = Math.sin(t * 0.21) * 0.03;
+    }
+    if (phoneMatRef.current) {
+      phoneMatRef.current.emissiveIntensity = 2.4 + Math.sin(t * 3.1) * 0.35;
+    }
   });
 
   const torsoH = shoulderY - SEAT_CUSHION_HEIGHT_M - 0.12;
@@ -117,6 +138,25 @@ function Person({
           </mesh>
         )}
       </group>
+      {phoneGlare && (
+        <group position={[0.04, shoulderY + 0.08, -0.22]} rotation={[-0.22, 0.08, -0.05]}>
+          <mesh>
+            <boxGeometry args={[0.078, 0.155, 0.009]} />
+            <meshStandardMaterial color="#090B10" roughness={0.4} metalness={0.5} />
+          </mesh>
+          <mesh position={[0, 0, 0.0055]}>
+            <planeGeometry args={[0.07, 0.144]} />
+            <meshStandardMaterial
+              ref={phoneMatRef}
+              color="#FFFFFF"
+              emissive="#D8F3FF"
+              emissiveIntensity={2.5}
+              roughness={0.2}
+            />
+          </mesh>
+          <pointLight position={[0, 0.01, 0.08]} color="#BAE6FD" intensity={0.6} distance={2.2} decay={1.8} />
+        </group>
+      )}
     </group>
   );
 }

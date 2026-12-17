@@ -3,7 +3,7 @@
 import type { AspectRatio, FrontRowMode, ScreenContentMode, SimulatorSettings } from "@/types/cinema";
 import { FRONT_ROW_PRESETS, VIEWER_HEIGHT_PRESETS } from "@/config/site";
 import { seatedEyeHeightM } from "@/lib/acoustics-optics";
-import { IconCrosshair, IconSpeaker } from "@/components/ui/Icons";
+import { IconCompass, IconCrosshair, IconSmartphone, IconSpeaker, IconSun, IconVolume2 } from "@/components/ui/Icons";
 
 interface Props {
   settings: SimulatorSettings;
@@ -11,6 +11,8 @@ interface Props {
   onResetView: () => void;
   headTurned?: boolean;
   soundLabel?: string;
+  audioDemoStep?: string | null;
+  onToggleAudioDemo?: () => void;
   compact?: boolean;
   className?: string;
 }
@@ -21,6 +23,8 @@ export default function SimulatorControls({
   onResetView,
   headTurned,
   soundLabel = "ลำโพง 3D",
+  audioDemoStep,
+  onToggleAudioDemo,
   compact,
   className,
 }: Props) {
@@ -36,7 +40,22 @@ export default function SimulatorControls({
           : mode === "custom"
             ? settings.frontPersonHeightCm || presetCm
             : presetCm,
+      ...(mode === "empty" ? { frontPhoneGlare: false } : {}),
     });
+  };
+
+  const togglePhoneGlare = () => {
+    if (settings.frontPhoneGlare) {
+      onChange({ frontPhoneGlare: false });
+    } else if (settings.frontRowMode === "empty") {
+      onChange({
+        frontRowMode: "average",
+        frontPersonHeightCm: FRONT_ROW_PRESETS.average.cm,
+        frontPhoneGlare: true,
+      });
+    } else {
+      onChange({ frontPhoneGlare: true });
+    }
   };
 
   return (
@@ -113,6 +132,16 @@ export default function SimulatorControls({
               className="ml-auto min-w-[90px] flex-1"
             />
           )}
+          <button
+            type="button"
+            aria-pressed={settings.frontPhoneGlare}
+            onClick={togglePhoneGlare}
+            className={`chip ${settings.frontPhoneGlare ? "border-sky-400/70 bg-sky-500/15 text-sky-200" : ""}`}
+            title="จำลองแสงจอมือถือจากคนนั่งแถวหน้า"
+          >
+            <IconSmartphone className="h-3.5 w-3.5" />
+            <span>คนหน้าเล่นมือถือ</span>
+          </button>
         </div>
       </div>
 
@@ -156,6 +185,42 @@ export default function SimulatorControls({
             <IconSpeaker className="h-3.5 w-3.5" />
             <span>{soundLabel}</span>
           </button>
+          <button
+            type="button"
+            aria-pressed={settings.houseLightsOn}
+            onClick={() => onChange({ houseLightsOn: !settings.houseLightsOn })}
+            className={`chip ${settings.houseLightsOn ? "chip-active" : ""}`}
+            title="เปิด/ปิดไฟส่องสว่างในโรง (จำลองช่วงก่อนฉาย)"
+          >
+            <IconSun className="h-3.5 w-3.5" />
+            <span>{settings.houseLightsOn ? "ไฟโรง: เปิด" : "ไฟโรง: ปิด"}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={settings.cameraMode === "overview"}
+            onClick={() =>
+              onChange({
+                cameraMode: settings.cameraMode === "overview" ? "pov" : "overview",
+              })
+            }
+            className={`chip ${settings.cameraMode === "overview" ? "chip-active" : ""}`}
+            title="สลับมุมคนนั่ง (POV) กับมุมกว้างเห็นโครงสร้างทั้งโรง"
+          >
+            <IconCompass className="h-3.5 w-3.5" />
+            <span>{settings.cameraMode === "overview" ? "มุมกว้างทั้งโรง" : "มุมคนนั่ง (POV)"}</span>
+          </button>
+          {onToggleAudioDemo && (
+            <button
+              type="button"
+              aria-pressed={Boolean(audioDemoStep)}
+              onClick={onToggleAudioDemo}
+              className={`chip ${audioDemoStep ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-200" : ""}`}
+              title="จำลองสมดุลเสียง 3D จากพิกัดลำโพงจริงของโรงนี้ (แนะนำใส่หูฟัง)"
+            >
+              <IconVolume2 className="h-3.5 w-3.5" />
+              <span>{audioDemoStep ? `กำลังเล่น: ${audioDemoStep}` : "ลองฟังเสียง 3D"}</span>
+            </button>
+          )}
         </div>
 
         <button

@@ -370,6 +370,43 @@ export function IconFilter({ className = "h-3.5 w-3.5" }: IconProps) {
   );
 }
 
+export function IconSun({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+
+export function IconSmartphone({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="7" y="2.5" width="10" height="19" rx="2" />
+      <path d="M11.5 18.5h1" />
+    </svg>
+  );
+}
+
+export function IconCompass({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5" />
+    </svg>
+  );
+}
+
+export function IconVolume2({ className = "h-3.5 w-3.5" }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M11 5 6 9H3v6h3l5 4Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.5a9.5 9.5 0 0 1 0 13" />
+    </svg>
+  );
+}
+
 export function RatingIcon({
   ratingKey,
   className = "h-3.5 w-3.5",

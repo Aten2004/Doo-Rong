@@ -20,6 +20,7 @@ import {
   type SeatStyleFilter,
 } from "@/lib/acoustics-optics";
 import { composeSnapshotCard, shareOrDownloadSnapshot } from "@/lib/snapshot-3d";
+import { playSpatialAudioDemo, type SpatialDemoHandle } from "@/lib/spatial-audio";
 import {
   buildRoom,
   buildSeats,
@@ -50,6 +51,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCompare,
+  IconCompass,
   IconCrosshair,
   IconCube3D,
   IconDownload,
@@ -60,9 +62,12 @@ import {
   IconMessageSquare,
   IconShare,
   IconSliders,
+  IconSmartphone,
   IconSpeaker,
   IconStar,
+  IconSun,
   IconThumbsUp,
+  IconVolume2,
   RatingIcon,
 } from "@/components/ui/Icons";
 
@@ -125,6 +130,9 @@ const DEFAULT_SETTINGS: SimulatorSettings = {
   viewerHeightCm: 165,
   frontRowMode: "average",
   frontPersonHeightCm: 170,
+  frontPhoneGlare: false,
+  houseLightsOn: false,
+  cameraMode: "pov",
   aspect: "2.39",
   screenMode: "movie",
   showSpeakers: false,
@@ -220,6 +228,8 @@ export default function ResponsiveShell({ catalog }: Props) {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [branchVoteOpen, setBranchVoteOpen] = useState(false);
   const [showHud, setShowHud] = useState(true);
+  const [showPerf, setShowPerf] = useState(false);
+  const [audioDemoStep, setAudioDemoStep] = useState<string | null>(null);
   const [showControlsDrawer, setShowControlsDrawer] = useState(false);
   const [headTurned, setHeadTurned] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
@@ -230,6 +240,7 @@ export default function ResponsiveShell({ catalog }: Props) {
   const theaterBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const desktopCaptureRef = useRef<(() => string | null) | null>(null);
   const mobileCaptureRef = useRef<(() => string | null) | null>(null);
+  const audioDemoRef = useRef<SpatialDemoHandle | null>(null);
   const shareTimerRef = useRef<number | null>(null);
   const snapshotTimerRef = useRef<number | null>(null);
   const urlReadyRef = useRef(false);
@@ -464,6 +475,9 @@ export default function ResponsiveShell({ catalog }: Props) {
     const reqTheater = (params.get("theater") ?? params.get("t"))?.trim().toUpperCase();
     const reqSeat = (params.get("seat") ?? params.get("s"))?.trim().toUpperCase();
     const reqView = params.get("view")?.trim().toLowerCase();
+    if (params.get("perf") === "1") {
+      setShowPerf(true);
+    }
 
     let initialBranchSlug = branch.slug;
     let initialAudCode = aud.code;
@@ -594,8 +608,35 @@ export default function ResponsiveShell({ catalog }: Props) {
   useEffect(() => {
     return () => {
       if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+      if (snapshotTimerRef.current) window.clearTimeout(snapshotTimerRef.current);
+      audioDemoRef.current?.stop();
     };
   }, []);
+
+  useEffect(() => {
+    audioDemoRef.current?.stop();
+    audioDemoRef.current = null;
+    setAudioDemoStep(null);
+  }, [aud.id, selectedSeat.code]);
+
+  const toggleAudioDemo = useCallback(() => {
+    if (audioDemoRef.current) {
+      audioDemoRef.current.stop();
+      audioDemoRef.current = null;
+      setAudioDemoStep(null);
+      return;
+    }
+    audioDemoRef.current = playSpatialAudioDemo({
+      eye: telemetry.eye,
+      speakers,
+      isKids: isKidsAuditorium(aud),
+      onStep: (label) => setAudioDemoStep(label),
+      onEnd: () => {
+        audioDemoRef.current = null;
+        setAudioDemoStep(null);
+      },
+    });
+  }, [telemetry.eye, speakers, aud]);
 
   const openMobile3D = useCallback(() => {
     setMobile3DOpen(true);
@@ -960,6 +1001,7 @@ export default function ResponsiveShell({ catalog }: Props) {
               frontRowSeats={frontRowSeats}
               settings={settings}
               resetSignal={resetSignal}
+              showPerf={showPerf}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
               captureRef={desktopCaptureRef}
@@ -1014,6 +1056,15 @@ export default function ResponsiveShell({ catalog }: Props) {
                 />
               </div>
             )}
+
+            {audioDemoStep && (
+              <div className="pointer-events-none flex justify-center">
+                <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-emerald-500/45 bg-charcoal/90 px-3 py-1 text-[11px] text-emerald-200 backdrop-blur">
+                  <IconVolume2 className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>ทดสอบเสียง 3D: <strong>{audioDemoStep}</strong> (แนะนำใส่หูฟัง)</span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Bottom Floating Controls & Seat Stepper */}
@@ -1026,6 +1077,8 @@ export default function ResponsiveShell({ catalog }: Props) {
                   onResetView={triggerResetView}
                   headTurned={headTurned}
                   soundLabel={`ลำโพง ${soundInfo.short}`}
+                  audioDemoStep={audioDemoStep}
+                  onToggleAudioDemo={toggleAudioDemo}
                 />
               </div>
             )}
@@ -1144,6 +1197,51 @@ export default function ResponsiveShell({ catalog }: Props) {
                     >
                       <IconSpeaker className="h-3 w-3" />
                       <span>{soundInfo.short}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={settings.houseLightsOn}
+                      onClick={() =>
+                        patchSettings({ houseLightsOn: !settings.houseLightsOn })
+                      }
+                      className={`chip px-2 py-0.5 text-[11px] ${
+                        settings.houseLightsOn ? "chip-active" : ""
+                      }`}
+                      title="เปิด/ปิดไฟโรง (ก่อนฉาย vs ระหว่างฉาย)"
+                    >
+                      <IconSun className="h-3 w-3" />
+                      <span className="hidden 2xl:inline">ไฟโรง</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={settings.cameraMode === "overview"}
+                      onClick={() =>
+                        patchSettings({
+                          cameraMode:
+                            settings.cameraMode === "overview" ? "pov" : "overview",
+                        })
+                      }
+                      className={`chip px-2 py-0.5 text-[11px] ${
+                        settings.cameraMode === "overview" ? "chip-active" : ""
+                      }`}
+                      title="สลับมุมมองคนนั่ง (POV) ↔ มุมกว้างทั้งโรง"
+                    >
+                      <IconCompass className="h-3 w-3" />
+                      <span>{settings.cameraMode === "overview" ? "ทั้งโรง" : "POV"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(audioDemoStep)}
+                      onClick={toggleAudioDemo}
+                      className={`chip px-2 py-0.5 text-[11px] ${
+                        audioDemoStep
+                          ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-200"
+                          : ""
+                      }`}
+                      title="ทดลองฟังสมดุลเสียง 3D จากพิกัดลำโพงจริง"
+                    >
+                      <IconVolume2 className="h-3 w-3" />
+                      <span className="hidden 2xl:inline">ฟังเสียง</span>
                     </button>
                   </>
                 )}
@@ -1515,10 +1613,20 @@ export default function ResponsiveShell({ catalog }: Props) {
               frontRowSeats={frontRowSeats}
               settings={settings}
               resetSignal={resetSignal}
+              showPerf={showPerf}
               onGlbStatus={setGlbStatus}
               onHeadTurnChange={setHeadTurned}
               captureRef={mobileCaptureRef}
             />
+
+            {audioDemoStep && (
+              <div className="pointer-events-none absolute inset-x-2 bottom-14 z-20 flex justify-center">
+                <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/45 bg-charcoal/90 px-3 py-1 text-[11px] text-emerald-200 backdrop-blur">
+                  <IconVolume2 className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>เสียง 3D: <strong>{audioDemoStep}</strong></span>
+                </div>
+              </div>
+            )}
 
             {/* Collapsible Telemetry + 2-Seat Compare Overlay */}
             {showHud ? (
@@ -1652,6 +1760,8 @@ export default function ResponsiveShell({ catalog }: Props) {
                   onResetView={triggerResetView}
                   headTurned={headTurned}
                   soundLabel={`ลำโพง ${soundInfo.short}`}
+                  audioDemoStep={audioDemoStep}
+                  onToggleAudioDemo={toggleAudioDemo}
                   compact
                 />
               </div>
@@ -1681,6 +1791,7 @@ export default function ResponsiveShell({ catalog }: Props) {
                       frontRowMode: next,
                       frontPersonHeightCm:
                         next === "empty" ? 0 : next === "average" ? 170 : 180,
+                      ...(next === "empty" ? { frontPhoneGlare: false } : {}),
                     });
                   }}
                   className={`chip tabular px-2 py-1 text-[11px] ${
@@ -1691,6 +1802,71 @@ export default function ResponsiveShell({ catalog }: Props) {
                   {settings.frontRowMode === "empty"
                     ? "ว่าง"
                     : `${settings.frontPersonHeightCm}ซม.`}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={settings.cameraMode === "overview"}
+                  onClick={() =>
+                    patchSettings({
+                      cameraMode: settings.cameraMode === "overview" ? "pov" : "overview",
+                    })
+                  }
+                  className={`chip px-2 py-1 text-[11px] ${
+                    settings.cameraMode === "overview" ? "chip-active" : ""
+                  }`}
+                  title="สลับมุมคนนั่งกับมุมกว้างทั้งโรง"
+                >
+                  <IconCompass className="h-3 w-3" />
+                  <span>{settings.cameraMode === "overview" ? "ทั้งโรง" : "POV"}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={settings.houseLightsOn}
+                  onClick={() => patchSettings({ houseLightsOn: !settings.houseLightsOn })}
+                  className={`chip px-2 py-1 text-[11px] ${
+                    settings.houseLightsOn ? "chip-active" : ""
+                  }`}
+                  title="เปิด/ปิดไฟโรง"
+                >
+                  <IconSun className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={settings.frontPhoneGlare}
+                  onClick={() => {
+                    if (settings.frontPhoneGlare) {
+                      patchSettings({ frontPhoneGlare: false });
+                    } else if (settings.frontRowMode === "empty") {
+                      patchSettings({
+                        frontRowMode: "average",
+                        frontPersonHeightCm: 170,
+                        frontPhoneGlare: true,
+                      });
+                    } else {
+                      patchSettings({ frontPhoneGlare: true });
+                    }
+                  }}
+                  className={`chip px-2 py-1 text-[11px] ${
+                    settings.frontPhoneGlare
+                      ? "border-sky-400/70 bg-sky-500/15 text-sky-200"
+                      : ""
+                  }`}
+                  title="จำลองแสงมือถือแถวหน้า"
+                >
+                  <IconSmartphone className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(audioDemoStep)}
+                  onClick={toggleAudioDemo}
+                  className={`chip px-2 py-1 text-[11px] ${
+                    audioDemoStep
+                      ? "border-emerald-400/70 bg-emerald-500/15 text-emerald-200"
+                      : ""
+                  }`}
+                  title="ลองฟังเสียง 3D"
+                >
+                  <IconVolume2 className="h-3 w-3" />
                 </button>
               </div>
 

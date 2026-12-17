@@ -189,11 +189,15 @@ export interface RoomGeometry {
 }
 
 export type FrontRowMode = "empty" | "average" | "tall" | "custom";
+export type CameraMode = "pov" | "overview";
 
 export interface SimulatorSettings {
   viewerHeightCm: number;
   frontRowMode: FrontRowMode;
   frontPersonHeightCm: number;
+  frontPhoneGlare: boolean;
+  houseLightsOn: boolean;
+  cameraMode: CameraMode;
   aspect: AspectRatio;
   screenMode: ScreenContentMode;
   showSpeakers: boolean;
